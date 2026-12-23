@@ -10,6 +10,7 @@ from . import konfiguracja as K
 from .checklista import podsumowanie
 from .dxf_io import ZapisDxf
 from .obliczenia import WSKAZNIKI, parametr_ograniczajacy
+from .uklady import UKLADY, plaski_na_wgs84
 
 
 def _f(v, nd=2, jedn=""):
@@ -28,6 +29,8 @@ def wiersze_wynikow(w: dict) -> list[tuple[str, str]]:
         ("Długość frontu działki", _f(w.get("dl_frontu"), 2, "m")),
         ("Obszar dopuszczalnej zabudowy (po odsunięciach)", _f(w.get("pow_obszaru_zabudowy"), 2, "m²")),
         ("Maks. powierzchnia zabudowy", _f(w.get("max_zabudowa"), 2, "m²")),
+        ("Liczba kondygnacji przyjęta do obliczeń" + (f" ({w['kondygnacje_zrodlo']})" if w.get("kondygnacje_zrodlo") else ""),
+         _f(w.get("kondygnacje_przyjete"), 0)),
         ("Maks. powierzchnia całkowita", _f(w.get("max_calkowita"), 2, "m²")),
         ("Min. powierzchnia całkowita", _f(w.get("min_calkowita"), 2, "m²")),
         ("Min. powierzchnia biologicznie czynna", _f(w.get("min_pbc"), 2, "m²")),
@@ -78,10 +81,17 @@ def _rysunek(w: dict, szer: float, wys: float):
             d.add(Line(a[0], a[1], b[0], b[1], strokeColor=colors.HexColor("#2f6fb0"), strokeWidth=3))
         mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
         d.add(String(mx, my + 3, str(i + 1), fontName="DejaVu", fontSize=7, fillColor=colors.HexColor("#6a737b"), textAnchor="middle"))
-    # podziałka
-    dl_m = 10 if (x1 - x0) < 120 else 50
+    # podziałka (dobrana tak, by miała 15–35% szerokości rysunku)
+    dl_m = next((v for v in (1, 2, 5, 10, 20, 50, 100, 200, 500) if v * sk >= szer * 0.15), 500)
     d.add(Line(m, 6, m + dl_m * sk, 6, strokeColor=colors.black, strokeWidth=1.2))
+    for xk in (m, m + dl_m * sk):
+        d.add(Line(xk, 4, xk, 8, strokeColor=colors.black, strokeWidth=1))
     d.add(String(m + dl_m * sk + 4, 3.5, f"{dl_m} m", fontName="DejaVu", fontSize=7))
+    # strzałka północy (osie układu: N do góry)
+    from reportlab.graphics.shapes import Polygon as Wielokat
+    xn, yn = szer - 10, wys - 22
+    d.add(Wielokat([xn, yn + 14, xn + 4.5, yn, xn, yn + 4, xn - 4.5, yn], fillColor=colors.HexColor("#1d2327"), strokeWidth=0))
+    d.add(String(xn, yn - 9, "N", fontName="DejaVu-B", fontSize=8, textAnchor="middle"))
     return d
 
 
@@ -144,7 +154,10 @@ def karta_pdf(projekt: dict, w: dict, punkty: list[dict], kwal: dict | None) -> 
         if v.get("brak"):
             wiersze.append([etyk, "plan nie określa", v.get("zrodlo") or ""])
         elif v.get("wartosc") not in (None, ""):
-            wiersze.append([etyk, f"{v['wartosc']} {jedn}".strip(), v.get("zrodlo") or "– brak źródła –"])
+            war = str(v["wartosc"]).replace(".", ",") if czy_liczba else str(v["wartosc"])  # polski zapis liczb
+            if v.get("status") == "zaproponowany":
+                war += " (niezatwierdzona – nie liczona)"
+            wiersze.append([etyk, f"{war} {jedn}".strip(), v.get("zrodlo") or "– brak źródła –"])
     if len(wiersze) == 1:
         wiersze.append(["–", "nie wpisano wskaźników", ""])
     E.append(tabela(wiersze, [70 * mm, 38 * mm, 74 * mm]))
@@ -216,11 +229,17 @@ def zestawienie_xlsx(projekt: dict, w: dict, punkty: list[dict]) -> bytes:
 
     w4 = wb.create_sheet("Geometria")
     dz = projekt.get("dzialka") or {}
-    naglowek(w4, ["Nr", f"E [m] (EPSG:{dz.get('epsg', '?')})", "N [m]", "Krawędź: długość [m]", "Odsunięcie [m]"], [6, 18, 18, 20, 16])
+    epsg = dz.get("epsg")
+    naglowek(w4, ["Nr", f"E [m] (EPSG:{epsg or 'lokalny'})", "N [m]", "Szer. geogr. [°] WGS84", "Dł. geogr. [°] WGS84",
+                  "Krawędź od punktu: długość [m]", "Odsunięcie [m]"], [6, 18, 18, 18, 18, 22, 16])
     for i, p in enumerate(w.get("punkty") or []):
         kr = (w.get("krawedzie") or [{}] * (i + 1))[i]
         ods = (w.get("odsuniecia") or [None] * (i + 1))[i]
-        w4.append([i + 1, round(p[0], 3), round(p[1], 3), round(kr.get("dlugosc", 0), 2), ods])
+        lat = lon = None
+        if epsg in UKLADY:
+            lat, lon = plaski_na_wgs84(p[0], p[1], epsg)
+        w4.append([i + 1, round(p[0], 3), round(p[1], 3), round(lat, 7) if lat is not None else "–",
+                   round(lon, 7) if lon is not None else "–", round(kr.get("dlugosc", 0), 2), ods])
     for arkusz in wb.worksheets:
         for wiersz in arkusz.iter_rows():
             for c in wiersz:

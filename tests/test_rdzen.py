@@ -80,7 +80,16 @@ def test_checklista_ryzyko_za_malej_dzialki():
 @pytest.mark.parametrize("odp,wynik", [
     ({"mpzp": True}, "niepotrzebne"), ({}, "brak_danych"),
     ({"mpzp": False, "plan_ogolny": False}, "ryzyko"),
-    ({"mpzp": False, "plan_ogolny": True, "ouz": True, "droga": True, "media": True}, "mozliwe"),
+    ({"mpzp": False, "plan_ogolny": True, "ouz": True, "sasiedztwo": True, "droga": True, "media": True, "grunty": True}, "mozliwe"),
+    ({"mpzp": False, "plan_ogolny": True, "ouz": True, "droga": True, "media": True}, "do_wyjasnienia"),
+    ({"mpzp": False, "plan_ogolny": True, "ouz": False, "wyjatek": False}, "ryzyko"),
+    ({"mpzp": False, "plan_ogolny": True, "ouz": False, "wyjatek": True, "sasiedztwo": True, "droga": True,
+      "media": True, "grunty": True}, "mozliwe"),
+    ({"mpzp": False, "wniosek_przed": True, "plan_ogolny": False, "sasiedztwo": True, "droga": True,
+      "media": True, "grunty": True}, "mozliwe"),
+    ({"mpzp": False, "plan_ogolny": True, "ouz": True, "sasiedztwo": True, "droga": False}, "ryzyko"),
+    ({"mpzp": False, "plan_ogolny": None}, "brak_danych"),
+    ("zle dane", "brak_danych"),
 ])
 def test_kwalifikacja_wz(odp, wynik):
     assert wz.kwalifikuj(odp)["wynik"] == wynik

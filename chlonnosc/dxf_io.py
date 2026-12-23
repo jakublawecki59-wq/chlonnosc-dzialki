@@ -2,14 +2,16 @@
 
 Odczyt: encje LWPOLYLINE, POLYLINE/VERTEX, LINE, TEXT/MTEXT (tylko treść do
 podpowiedzi numerów działek). Łuki (bulge) są pomijane – dla map do celów
-projektowych granice działek są łamanymi.
+projektowych granice działek są łamanymi. Granica narysowana osobnymi
+liniami (LINE) lub kilkoma otwartymi poliliniami jest składana w zamknięty
+obrys, jeśli końce odcinków się stykają (tolerancja 1 cm).
 Zapis: DXF R12 (AC1009), czytany przez Archicada, AutoCAD-a, QGIS i BricsCAD.
 """
 from __future__ import annotations
 
 import re
 
-from .geometria import oczysc, powierzchnia
+from .geometria import MA_SHAPELY, oczysc, powierzchnia
 
 ZNACZENIA = ["–", "granica działki", "budynki istniejące", "linia zabudowy", "drogi", "sieci uzbrojenia", "inne"]
 
@@ -25,6 +27,14 @@ def _pary(tekst: str):
 def wczytaj_dxf(dane: bytes | str) -> dict:
     """Zwraca {"encje": [...], "warstwy": {nazwa: liczba}, "teksty": [...]}."""
     if isinstance(dane, bytes):
+        if not dane.strip():
+            raise ValueError("Plik DXF jest pusty.")
+        if dane.startswith(b"AC1"):
+            raise ValueError("To jest plik DWG, nie DXF. W programie CAD użyj „Zapisz jako…” → DXF i wczytaj ponownie.")
+        if dane.startswith(b"AutoCAD Binary DXF"):
+            raise ValueError("To binarny DXF – zapisz rysunek jako DXF tekstowy (ASCII) i wczytaj ponownie.")
+        if b"\x00" in dane[:2000]:
+            raise ValueError("To nie jest tekstowy plik DXF.")
         for kod in ("utf-8", "cp1250", "latin-1"):
             try:
                 tekst = dane.decode(kod)
@@ -120,6 +130,8 @@ def wczytaj_dxf(dane: bytes | str) -> dict:
     zamknij()
     if poli is not None and len(poli["punkty"]) >= 2:
         encje.append(poli)
+    if not any(k == 2 and w == "ENTITIES" for k, w in _pary(tekst)):
+        raise ValueError("Plik nie wygląda na DXF (brak sekcji ENTITIES). Wyeksportuj rysunek z CAD jako DXF.")
 
     # polilinia otwarta, której koniec pokrywa się z początkiem, też jest zamknięta
     for e in encje:
@@ -147,13 +159,78 @@ def zgadnij_znaczenie(nazwa: str) -> str:
     return "–"
 
 
+def _klucz_punktu(p, tol):
+    return (round(p[0] / tol), round(p[1] / tol))
+
+
+def zloz_obrysy(lancuchy: list[list], tol: float = 0.01) -> list[list]:
+    """Składa zamknięte obrysy z otwartych łańcuchów punktów (linie, otwarte polilinie).
+
+    Mapa od geodety rysuje sąsiednie działki wspólnymi krawędziami – w jednym punkcie
+    spotykają się wtedy 3–4 linie. Z shapely: polygonize (każda „komórka” rysunku to
+    osobny obrys). Bez shapely: obchodzenie wierzchołków, w których stykają się dokładnie
+    2 linie (proste obrysy; skrzyżowania wymagają shapely). Oba sposoby są szybkie
+    także dla tysięcy odcinków. Końce odcinków są łączone z tolerancją `tol` [m]."""
+    odcinki = []
+    for l in lancuchy[:50000]:
+        pts = [p for p in l if isinstance(p, (list, tuple)) and len(p) >= 2]
+        for a, b in zip(pts, pts[1:]):
+            ka, kb = _klucz_punktu(a, tol), _klucz_punktu(b, tol)
+            if ka != kb:
+                odcinki.append((ka, kb))
+    if not odcinki:
+        return []
+    if MA_SHAPELY:
+        from shapely.geometry import MultiLineString
+        from shapely.ops import polygonize, unary_union
+        siec = unary_union(MultiLineString([[(a[0] * tol, a[1] * tol), (b[0] * tol, b[1] * tol)] for a, b in odcinki]))
+        return [[list(c) for c in list(w.exterior.coords)[:-1]] for w in polygonize(siec) if w.area > 1e-6]
+    # bez shapely: graf wierzchołków stopnia 2
+    sasiedzi: dict = {}
+    for a, b in set(tuple(sorted(o)) for o in odcinki):
+        sasiedzi.setdefault(a, []).append(b)
+        sasiedzi.setdefault(b, []).append(a)
+    odwiedzone = set()
+    obrysy = []
+    for start, lista in sasiedzi.items():
+        if start in odwiedzone or len(lista) != 2:
+            continue
+        droga, poprz, biez = [start], None, start
+        while True:
+            odwiedzone.add(biez)
+            nast = [s for s in sasiedzi[biez] if s != poprz]
+            if len(sasiedzi[biez]) != 2 or not nast:
+                droga = None
+                break
+            poprz, biez = biez, nast[0]
+            if biez == start:
+                break
+            if biez in odwiedzone:
+                droga = None
+                break
+            droga.append(biez)
+        if droga and len(droga) >= 3:
+            obrysy.append([[k[0] * tol, k[1] * tol] for k in droga])
+    return obrysy
+
+
 def wybierz_dzialki(encje: list[dict], warstwy_granic: list[str]) -> list[dict]:
-    """Zamknięte wieloboki na warstwach granic, od największego."""
-    kand = [e for e in encje if e["warstwa"] in warstwy_granic and e["typ"] == "polilinia"
-            and e["zamknieta"] and len(e["punkty"]) >= 3]
-    for e in kand:
-        e["punkty"] = oczysc(e["punkty"])
-        e["powierzchnia"] = powierzchnia(e["punkty"])
+    """Zamknięte obrysy na warstwach granic (polilinie zamknięte oraz obrysy złożone
+    z linii i otwartych polilinii), od największego."""
+    wybrane = [e for e in encje if e.get("warstwa") in warstwy_granic and len(e.get("punkty") or []) >= 2]
+    kand = []
+    otwarte = {}
+    for e in wybrane:
+        if e.get("typ") == "polilinia" and e.get("zamknieta") and len(e["punkty"]) >= 3:
+            kand.append({"warstwa": e["warstwa"], "punkty": oczysc(e["punkty"]), "z_linii": False})
+        else:
+            otwarte.setdefault(e["warstwa"], []).append(e["punkty"])
+    for warstwa, lancuchy in otwarte.items():
+        for obrys in zloz_obrysy(lancuchy):
+            kand.append({"warstwa": warstwa, "punkty": oczysc(obrys), "z_linii": True})
+    for k in kand:
+        k["powierzchnia"] = powierzchnia(k["punkty"])
+    kand = [k for k in kand if len(k["punkty"]) >= 3 and k["powierzchnia"] > 1e-6]
     return sorted(kand, key=lambda e: -e["powierzchnia"])
 
 
@@ -185,8 +262,10 @@ class ZapisDxf:
         self.encje.append(f"0\nTEXT\n8\n{warstwa}\n10\n{punkt[0]:.3f}\n20\n{punkt[1]:.3f}\n30\n0\n40\n{wysokosc:.3f}\n1\n{_tekst_dxf(tresc)}\n50\n{obrot:.2f}")
 
     def jako_tekst(self) -> str:
-        naglowek = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n6\n0\nENDSEC"
-        tabela = (f"0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n{len(self.warstwy)}\n"
+        naglowek = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC"
+        ltype = ("0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n"
+                 "0\nENDTAB\n")
+        tabela = (f"0\nSECTION\n2\nTABLES\n{ltype}0\nTABLE\n2\nLAYER\n70\n{len(self.warstwy)}\n"
                   + "\n".join(f"0\nLAYER\n2\n{n}\n70\n0\n62\n{k}\n6\nCONTINUOUS" for n, k in self.warstwy.items())
                   + "\n0\nENDTAB\n0\nENDSEC")
         encje = "0\nSECTION\n2\nENTITIES\n" + "\n".join(self.encje) + "\n0\nENDSEC\n0\nEOF\n"

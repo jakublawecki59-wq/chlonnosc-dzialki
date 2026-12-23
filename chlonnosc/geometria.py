@@ -22,6 +22,92 @@ except Exception:  # pragma: no cover - zależy od środowiska
 Punkt = list  # [E, N]
 
 
+# --- kontrola danych ---------------------------------------------------------
+class ZlaGeometria(ValueError):
+    """Granica działki jest niepoprawna – komunikat jest dla użytkownika."""
+
+
+def waliduj_punkty(pts) -> list[Punkt]:
+    """Sprawdza listę punktów z zewnątrz (JSON, DXF, projekt) i zwraca oczyszczoną granicę.
+    Rzuca ZlaGeometria z polskim komunikatem zamiast błędu programu."""
+    if not isinstance(pts, list):
+        raise ZlaGeometria("Granica działki musi być listą punktów [E, N].")
+    out = []
+    for i, p in enumerate(pts, start=1):
+        if not isinstance(p, (list, tuple)) or len(p) < 2:
+            raise ZlaGeometria(f"Punkt {i} granicy nie ma dwóch współrzędnych.")
+        try:
+            x, y = float(p[0]), float(p[1])
+        except (TypeError, ValueError):
+            raise ZlaGeometria(f"Punkt {i} granicy ma współrzędne, które nie są liczbami.")
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ZlaGeometria(f"Punkt {i} granicy ma niepoprawne współrzędne.")
+        out.append([x, y])
+    out = oczysc(out)
+    if len(out) < 3:
+        raise ZlaGeometria("Granica działki musi mieć co najmniej 3 różne punkty.")
+    if powierzchnia(out) < 1e-3:
+        if samoprzeciecia(out):
+            raise ZlaGeometria("Granica działki przecina samą siebie (kształt „ósemki”) – sprawdź kolejność punktów.")
+        raise ZlaGeometria("Granica działki ma zerową powierzchnię (punkty leżą na jednej linii).")
+    return out
+
+
+def _przecinaja_sie(a, b, c, d) -> bool:
+    def orient(p, q, r):
+        v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        return 0 if abs(v) < 1e-9 else (1 if v > 0 else -1)
+    o1, o2, o3, o4 = orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)
+    return o1 * o2 < 0 and o3 * o4 < 0
+
+
+def samoprzeciecia(pts: list[Punkt]) -> list[tuple[int, int]]:
+    """Pary krawędzi, które się przecinają (granica „ósemka”). Pusta lista = granica poprawna."""
+    n = len(pts)
+    out = []
+    if n > 400:  # duże obrysy: sprawdzenie przez shapely, jeśli jest
+        if MA_SHAPELY and not Polygon(pts).is_valid:
+            out.append((0, 0))
+        return out
+    for i in range(n):
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue  # krawędzie sąsiednie przez punkt zamykający
+            if _przecinaja_sie(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]):
+                out.append((i, j))
+    return out
+
+
+def punkt_wewnetrzny(pts: list[Punkt]) -> Punkt:
+    """Punkt na pewno wewnątrz działki (środek ciężkości działki w kształcie L leży poza nią)."""
+    if MA_SHAPELY:
+        try:
+            p = Polygon(pts)
+            if not p.is_valid:
+                p = p.buffer(0)
+            rp = p.representative_point()
+            return [rp.x, rp.y]
+        except Exception:  # pragma: no cover
+            pass
+    c = srodek_ciezkosci(pts)
+    if _w_wielokacie(c[0], c[1], pts):
+        return c
+    # linia pozioma przez środek: środek najdłuższego odcinka wewnątrz
+    y = c[1]
+    xs = []
+    n = len(pts)
+    for i in range(n):
+        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % n]
+        if (y1 > y) != (y2 > y):
+            xs.append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+    xs.sort()
+    odcinki = [(xs[k], xs[k + 1]) for k in range(0, len(xs) - 1, 2)]
+    if odcinki:
+        a, b = max(odcinki, key=lambda o: o[1] - o[0])
+        return [(a + b) / 2, y]
+    return c
+
+
 # --- podstawowe miary --------------------------------------------------------
 def oczysc(pts: list) -> list[Punkt]:
     """Usuwa zdublowane kolejne punkty i powtórzony punkt zamykający."""
@@ -172,19 +258,27 @@ def obszar_zabudowy(pts: list[Punkt], odsuniecia: list[float]) -> dict:
         pts = pts[::-1]
         ods = [ods[(n - 2 - j) % n] for j in range(n)]
 
+    if samoprzeciecia(pts):
+        ostrz.append("Granica działki przecina samą siebie (kształt „ósemki”) – sprawdź kolejność punktów. "
+                     "Wynik obszaru zabudowy jest przybliżony.")
     if MA_SHAPELY:
-        dz = Polygon(pts)
-        if not dz.is_valid:
-            dz = dz.buffer(0)
-        pasy = [LineString([pts[i], pts[(i + 1) % len(pts)]]).buffer(ods[i]) for i in range(len(pts)) if ods[i] > 0]
-        wynik = dz.difference(unary_union(pasy)) if pasy else dz
-        geoms = getattr(wynik, "geoms", [wynik])
-        wielokaty = [[list(c) for c in list(g.exterior.coords)[:-1]] for g in geoms
-                     if g.geom_type == "Polygon" and not g.is_empty and g.area > 0.01]
-        return {"wielokaty": wielokaty, "powierzchnia": float(wynik.area), "metoda": "shapely", "ostrzezenia": ostrz}
+        try:
+            dz = Polygon(pts)
+            if not dz.is_valid:
+                dz = dz.buffer(0)
+            pasy = [LineString([pts[i], pts[(i + 1) % len(pts)]]).buffer(ods[i]) for i in range(len(pts)) if ods[i] > 0]
+            wynik = dz.difference(unary_union(pasy)) if pasy else dz
+            geoms = getattr(wynik, "geoms", [wynik])
+            wielokaty = [[list(c) for c in list(g.exterior.coords)[:-1]] for g in geoms
+                         if g.geom_type == "Polygon" and not g.is_empty and g.area > 0.01]
+            return {"wielokaty": wielokaty, "powierzchnia": float(wynik.area), "metoda": "shapely", "ostrzezenia": ostrz}
+        except Exception:  # pragma: no cover - błąd GEOS: liczymy metodą zastępczą
+            pass
 
     if not czy_wypukly(pts):
-        return _obszar_siatka(pts, ods)
+        w = _obszar_siatka(pts, ods)
+        w["ostrzezenia"] = ostrz + w["ostrzezenia"]
+        return w
 
     wynik = list(pts)
     for i in range(len(pts)):
@@ -193,7 +287,7 @@ def obszar_zabudowy(pts: list[Punkt], odsuniecia: list[float]) -> dict:
             if not wynik:
                 break
     pole = powierzchnia(wynik) if len(wynik) >= 3 else 0.0
-    return {"wielokaty": [wynik] if pole > 0.01 else [], "powierzchnia": pole, "metoda": "polplaszczyzny", "ostrzezenia": ostrz}
+    return {"wielokaty": [wynik] if pole > 0.01 else [], "powierzchnia": pole, "metoda": "półpłaszczyzny", "ostrzezenia": ostrz}
 
 
 def _w_wielokacie(x: float, y: float, pts: list[Punkt]) -> bool:

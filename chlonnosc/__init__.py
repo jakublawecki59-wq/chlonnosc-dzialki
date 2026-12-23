@@ -5,4 +5,4 @@ Pakiet nie korzysta z modeli językowych. Wszystkie liczby pochodzą z danych
 i z obliczeń opisanych w docs/specyfikacja.md.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"

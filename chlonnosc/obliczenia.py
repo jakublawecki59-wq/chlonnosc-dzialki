@@ -8,8 +8,11 @@ from __future__ import annotations
 import math
 
 from . import konfiguracja as K
-from .geometria import (kierunek_krawedzi, krawedzie, obszar_zabudowy, obwod, oczysc, powierzchnia,
-                        srodek_ciezkosci, wymiary_prostokata_otaczajacego, wymiary_wzdluz)
+from .geometria import (ZlaGeometria, kierunek_krawedzi, krawedzie, obszar_zabudowy, obwod, powierzchnia,
+                        srodek_ciezkosci, waliduj_punkty, wymiary_prostokata_otaczajacego, wymiary_wzdluz)
+
+# Orientacyjna wysokość kondygnacji do szacunku liczby kondygnacji z maks. wysokości budynku [m]
+WYSOKOSC_KONDYGNACJI = 3.0
 
 # Definicja wskaźników: klucz → (etykieta, jednostka, czy liczba)
 WSKAZNIKI = {
@@ -49,15 +52,20 @@ def liczba(v) -> float | None:
 def wartosc(projekt: dict, klucz: str) -> float | None:
     """Wartość liczbowa wskaźnika lub None (pusty, „plan nie określa”, nieliczbowy)."""
     w = (projekt.get("wskazniki") or {}).get(klucz) or {}
-    if w.get("brak"):
+    if not isinstance(w, dict) or w.get("brak"):
         return None
+    if w.get("status") == "zaproponowany":
+        return None  # propozycja z PDF czeka na zatwierdzenie użytkownika – nie liczymy jej
     return liczba(w.get("wartosc"))
 
 
-def zalozenie(projekt: dict, klucz: str) -> float:
-    z = (projekt.get("zalozenia") or {}).get(klucz)
-    v = liczba(z)
-    return v if v is not None else float(K.DOMYSLNE_ZALOZENIA[klucz])
+def zalozenie(projekt: dict, klucz: str) -> float | None:
+    """Założenie użytkownika albo wartość domyślna z konfiguracji (None, gdy domyślnej nie ma)."""
+    v = liczba((projekt.get("zalozenia") or {}).get(klucz))
+    if v is not None:
+        return v
+    d = K.DOMYSLNE_ZALOZENIA.get(klucz)
+    return float(d) if d is not None else None
 
 
 def odsuniecia_krawedzi(projekt: dict, pts: list) -> list[float]:
@@ -79,10 +87,15 @@ def odsuniecia_krawedzi(projekt: dict, pts: list) -> list[float]:
 
 def oblicz(projekt: dict) -> dict:
     dz = projekt.get("dzialka") or {}
-    pts = oczysc(dz.get("punkty") or [])
     r: dict = {"ostrzezenia": [], "uwagi": []}
-    if len(pts) < 3:
-        r["ostrzezenia"].append("Brak granicy działki – wczytaj działkę z ULDK, DXF albo tryb demo.")
+    if not dz.get("punkty"):
+        r["ostrzezenia"].append("Brak granicy działki – wyszukaj działkę w ULDK, wczytaj DXF albo kliknij „Przykład”.")
+        r["pow_dzialki"] = None
+        return r
+    try:
+        pts = waliduj_punkty(dz.get("punkty"))
+    except ZlaGeometria as e:
+        r["ostrzezenia"].append(f"Niepoprawna granica działki: {e}")
         r["pow_dzialki"] = None
         return r
 
@@ -110,6 +123,20 @@ def oblicz(projekt: dict) -> dict:
     i_min = wartosc(projekt, "intensywnosc_min")
     pbc_proc = wartosc(projekt, "pbc_proc")
     kond = wartosc(projekt, "kondygnacje_max")
+    r["kondygnacje_zrodlo"] = "dokument" if kond is not None else None
+    if kond is None:
+        kz = zalozenie(projekt, "kondygnacje_domyslne")
+        h = wartosc(projekt, "wysokosc_max")
+        if kz is not None and kz > 0:
+            kond = kz
+            r["kondygnacje_zrodlo"] = "założenie"
+            r["uwagi"].append(f"Liczba kondygnacji przyjęta z założeń projektowych: {kz:g}.")
+        elif h is not None and h > 0:
+            kond = float(max(1, math.floor(h / WYSOKOSC_KONDYGNACJI)))
+            r["kondygnacje_zrodlo"] = "szacunek z wysokości"
+            r["uwagi"].append(f"Dokument nie podaje liczby kondygnacji – przyjęto {kond:g} z maks. wysokości "
+                              f"{h:g} m (ok. {WYSOKOSC_KONDYGNACJI:g} m na kondygnację). Możesz to zmienić w założeniach.")
+    r["kondygnacje_przyjete"] = kond
     parking = wartosc(projekt, "parking_na_mieszk")
 
     for nazwa, v, lo, hi in (("Maks. powierzchnia zabudowy", zab_proc, 0, 100), ("PBC", pbc_proc, 0, 100),
@@ -123,6 +150,9 @@ def oblicz(projekt: dict) -> dict:
         lim_zab.append(("wskaźnik powierzchni zabudowy", A * zab_proc / 100))
     if oz["powierzchnia"] > 0:
         lim_zab.append(("obszar dopuszczalnej zabudowy (odsunięcia od granic)", oz["powierzchnia"]))
+    if pbc_proc is not None and lim_zab:
+        # zabudowa nie może zająć terenu, który musi pozostać biologicznie czynny
+        lim_zab.append(("minimalna powierzchnia biologicznie czynna", A * (1 - pbc_proc / 100)))
     r["max_zabudowa_plan"] = A * zab_proc / 100 if zab_proc is not None else None
     if lim_zab:
         nazwa, v = min(lim_zab, key=lambda x: x[1])

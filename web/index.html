@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chłonność działki</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 26 9 5l19 4-3 17z' fill='%231f3a4d'/%3E%3Cpath d='M10 21l3-11 9 2-2 9z' fill='%23c8642a'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="styl.css">
 </head>
 <body>
@@ -43,14 +43,21 @@
         <div class="karta">
           <h2>Wyszukaj w ewidencji</h2>
           <form id="form-szukaj" class="wiersz">
-            <input id="pole-szukaj" placeholder="np. Tomiczki 610  albo  302507_2.0012.610" autocomplete="off">
+            <input id="pole-szukaj" placeholder="np. Tomiczki 53/2  albo  302114_5.0017.53/2" aria-label="Obręb i numer działki albo identyfikator" autocomplete="off">
             <button class="przycisk">Szukaj</button>
           </form>
-          <p class="podpowiedz">Wpisz <b>obręb i numer</b> („Krzewina 134”), pełny identyfikator działki lub kilka identyfikatorów po przecinku (działka scalona). Możesz też kliknąć działkę na mapie.</p>
+          <p class="podpowiedz">Wpisz <b>obręb i numer</b> („Tomiczki 53/2”) albo pełny identyfikator działki. Kilka działek po przecinku („Tomiczki 53/2, 52/7”) to działka scalona – muszą ze sobą graniczyć. Możesz też kliknąć działkę na mapie.</p>
+          <div class="alert info" id="tryb-laczenia" hidden role="status">
+            <b>Łączenie działek:</b> wyszukaj albo kliknij na mapie działkę sąsiadującą z <span id="laczenie-z"></span> – zostanie dołączona.
+            <button class="przycisk cichy maly" id="btn-anuluj-laczenie" type="button">Anuluj</button></div>
           <div id="wyniki-szukaj"></div>
           <h2>Granica z pliku DXF</h2>
           <label class="upuszczanie" id="drop-dxf"><input type="file" id="plik-dxf" accept=".dxf" hidden>
             <span>Upuść plik <b>.dxf</b> lub kliknij, aby wybrać</span></label>
+          <div class="wiersz male"><span>Przykładowe pliki:</span>
+            <button class="przycisk cichy maly" data-testdxf="przyklad_dzialka.dxf">układ lokalny</button>
+            <button class="przycisk cichy maly" data-testdxf="dzialka_z_linii_1992.dxf">linie, PUWG 1992</button>
+            <button class="przycisk cichy maly" data-testdxf="dzialka_2000_osie_xy.dxf">PUWG 2000, osie X/Y</button></div>
           <div id="dxf-wybor"></div>
         </div>
         <div class="karta mapa-karta">
@@ -63,6 +70,8 @@
         <div class="siatka-2">
           <div>
             <dl class="parametry" id="parametry-dzialki"></dl>
+            <div id="skladowe"></div>
+            <button class="przycisk cichy" id="btn-dolacz" type="button" title="Inwestor ma kilka sąsiednich działek? Połącz je w jeden teren inwestycji">＋ Dołącz sąsiednią działkę</button>
             <h3>Front działki (krawędź od strony drogi)</h3>
             <p class="podpowiedz">Front decyduje o linii zabudowy i szerokości elewacji. Kliknij krawędź na rysunku albo wybierz z listy.</p>
             <select id="wybor-frontu"></select>
@@ -81,7 +90,9 @@
           <span>Upuść <b>PDF</b> decyzji WZ / uchwały MPZP lub kliknij, aby wybrać</span></label>
         <div class="wiersz male"><span>Nie masz pliku pod ręką?</span>
           <button class="przycisk cichy" data-testpdf="decyzja_wz_przyklad.pdf">przykładowa decyzja WZ</button>
-          <button class="przycisk cichy" data-testpdf="mpzp_przyklad.pdf">przykładowy MPZP</button></div>
+          <button class="przycisk cichy" data-testpdf="decyzja_wz_realistyczna.pdf">decyzja WZ (realistyczna)</button>
+          <button class="przycisk cichy" data-testpdf="mpzp_przyklad.pdf">przykładowy MPZP</button>
+          <button class="przycisk cichy" data-testpdf="skan_bez_tekstu.pdf">skan bez tekstu</button></div>
         <div id="pdf-wynik"></div>
       </div>
       <div class="karta">
@@ -119,11 +130,12 @@
     <section class="krok" id="krok-otoczenie">
       <h1>Otoczenie i dane GUGiK</h1>
       <div class="siatka-2">
-        <div class="karta mapa-karta"><div id="mapa2" class="mapa duza"></div></div>
+        <div class="karta mapa-karta"><div id="mapa2" class="mapa duza"></div>
+          <div class="pasek-mapy">Podkłady i warstwy GUGiK wymagają internetu. Warstwy KIEG/KIUT widać od dużych powiększeń.</div></div>
         <div class="karta">
           <h2>Warstwy mapy</h2><div id="warstwy"></div>
           <h2>Plan miejscowy (KIMPZP)</h2>
-          <p class="podpowiedz">Orientacyjne sprawdzenie w Krajowej Integracji MPZP w środku działki. Nie zastępuje wypisu z gminy.</p>
+          <p class="podpowiedz">Orientacyjne sprawdzenie w Krajowej Integracji MPZP w punkcie wewnątrz działki. Nie zastępuje wypisu z gminy.</p>
           <button class="przycisk" id="btn-mpzp">Sprawdź MPZP</button><div id="wynik-mpzp"></div>
           <h2>Ukształtowanie terenu (NMT)</h2>
           <p class="podpowiedz">Wysokości narożników działki z numerycznego modelu terenu GUGiK.</p>
@@ -168,7 +180,7 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="vendor/leaflet/leaflet.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

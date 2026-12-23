@@ -1,0 +1,15 @@
+# Wersja 1.1 – sprawdzenie na żywo, poprawki i dokumentacja
+
+1. **Cel:** z wersji 1.0 zrobić kompletny, sprawdzony program: dopasować parsery do prawdziwych odpowiedzi GUGiK, oprzeć moduł WZ na tekście ustawy, przejść wszystkie kroki w przeglądarce, sprawdzić `start.bat` na czystym folderze, uzupełnić dokumentację.
+2. **Narzędzie:** Claude Code (model Claude Opus 5.5), 23.12.2026, praca w repozytorium lokalnym.
+3. **Prompt (skrót):** „Zbuduj od zera kompletny, działający program w tym repozytorium… Etap 1 – projekt (UML, rozeznanie, biblioteki, decyzje), Etap 2 – funkcje (7 kroków), Etap 3 – interfejs ze skillem, Etap 4 – sprawdzenie (pytest, GUGiK na żywo na działce 610 w Tomiczkach, Playwright, start.bat na czystym folderze), Etap 5 – dokumentacja i GitHub.” Decyzje użytkownika w trakcie: bazujemy na wersji 1.0, tylko lokalne commity (bez wysyłania na GitHub), stare `.venv` (Python 3.15) usunąć.
+4. **Wynik:**
+   - **ULDK na żywo:** działka 610 w obrębie Tomiczki **nie istnieje w ULDK** (odpowiedź „-1 brak wyników”); przypadek testowy zmieniony na 53/2 i 53/2 + 52/7. Poprawiony parser (liczba wyników w 1. linii, błąd „Blad zapytania st_union”, diagnostyka serwera powiatu), błędy nie trafiają już do cache.
+   - **KIMPZP:** naprawione kodowanie (UTF-8 bez charset → zepsute polskie litery), odczyt tabeli planów, trzy stany wyniku. **NMT:** jedno zapytanie GetHByPointList, kolejność osi potwierdzona (Stęszew ok. 100 m n.p.m., odwrotna kolejność dawała 250 m).
+   - **Prawo WZ:** z ISAP – art. 61 ust. 1 i 1a u.p.z.p. (t.j. Dz.U. 2026 poz. 538), art. 59 ust. 2–3 ustawy z 7.07.2023 (data 1.09.2026 wprowadzona przez Dz.U. 2026 poz. 781). Poradniki internetowe były niespójne – nie są podstawą. Szkic DOCX ułożony jak formularz z Dz.U. 2024 poz. 351.
+   - **Nowe:** linie DXF składane w obrys, walidacja granicy (ósemka), punkt wewnątrz działki do MPZP, kondygnacje z wysokości, PBC jako parametr ograniczający, zatwierdzanie propozycji, Leaflet lokalnie (offline), nowe dane testowe (realistyczna decyzja, skan, DXF 1992/2000).
+   - **Błędy znalezione w przeglądarce i poprawione:** przycisk „Zatwierdź” widoczny we wszystkich wierszach (CSS nadpisywał `hidden`), poziome przewijanie na telefonie w kroku 2, angielski komunikat przy złym JSON, liczby z kropką w karcie PDF.
+   - **start.bat:** na komputerze domyślny Python to 3.15 – skrypt wybiera 3.13→3.10, także po pełnych ścieżkach; sprawdzony na świeżym `git clone` (instalacja + serwer w ok. 66 s).
+   - Po przeglądzie drugiego modelu poprawiono: scalanie niesąsiadujących działek (wcześniej po cichu brana była jedna), składanie obrysów z mapy ze wspólnymi krawędziami (polygonize), checklista nie liczy niezatwierdzonych propozycji.
+   - Testy: 118 zielonych (+2 z internetem) na Pythonie 3.10, 3.12 i 3.13. Diagramy Mermaid: 9/9 renderuje się poprawnie. DXF: audyt ezdxf 0 błędów.
+5. **Audyt:** w trakcie sesji plan i podejście skonsultowano z drugim modelem (doradca). Do zrobienia przez zespół: przegląd kodu (Kacper – `obliczenia.py`, `geometria.py`; Oscar – `web/`), testy ręczne wg `docs/INSTRUKCJA_TESTOW.md`, otwarcie DXF w ArchiCADzie.

@@ -28,6 +28,7 @@ flowchart LR
 
     subgraph S["Aplikacja: Chłonność działki"]
         UC1(Znajdź działkę po numerze lub identyfikatorze)
+        UC1b(Połącz kilka sąsiednich działek w teren inwestycji)
         UC2(Wskaż działkę na mapie)
         UC3(Wczytaj mapę DXF od geodety)
         UC4(Wczytaj PDF decyzji WZ lub uchwały MPZP)
@@ -41,6 +42,9 @@ flowchart LR
         UC12(Zapisz i otwórz projekt)
     end
 
+    A --> UC1b
+    UC1b -. "extend" .-> UC1
+    UC1b --> G
     A --> UC1 & UC2 & UC3 & UC4 & UC5 & UC6 & UC7 & UC8 & UC9 & UC11 & UC12
     UC4 -. "include" .-> UC5
     UC9 -. "extend" .-> UC10
@@ -80,20 +84,28 @@ flowchart TD
 
 ## 3. Kwalifikacja WZ
 
-Stan prawny według opracowań OnGeo (do potwierdzenia w ustawie): od 1 września 2026 r. WZ co do zasady wydaje się tylko w gminie z planem ogólnym, a nowa zabudowa wymaga położenia w obszarze uzupełnienia zabudowy (art. 61 ust. 1 pkt 1a u.p.z.p.). Wyjątki m.in. dla odbudowy, rozbudowy i nadbudowy (art. 61 ust. 1a).
+Stan prawny sprawdzony 23.12.2026 w tekstach z ISAP (szczegóły i cytowane przepisy w `chlonnosc/wz.py`):
+
+- art. 59 ust. 3 ustawy z 7.07.2023 r. (Dz.U. 2023 poz. 1688) w brzmieniu nadanym przez Dz.U. 2026 poz. 781: decyzja WZ na wniosek złożony **od 1 września 2026 r.** jest możliwa, jeżeli w gminie wszedł w życie **plan ogólny**,
+- art. 61 ust. 1 u.p.z.p. (t.j. Dz.U. 2026 poz. 538): warunki łączne – dobre sąsiedztwo (pkt 1), **obszar uzupełnienia zabudowy** (pkt 1a), dostęp do drogi (pkt 2), uzbrojenie (pkt 3), grunty rolne/leśne (pkt 4), przepisy odrębne (pkt 5),
+- art. 61 ust. 1a: warunku pkt 1a nie stosuje się do odbudowy, rozbudowy, nadbudowy i zmiany zagospodarowania bez budowy obiektu.
 
 ```mermaid
 flowchart TD
     q1{Obowiązuje MPZP?} -- tak --> r0[WZ niepotrzebne<br/>analiza wg MPZP]
-    q1 -- nie --> q2{Gmina ma plan ogólny?}
-    q2 -- nie --> r1[Ryzyko: WZ co do zasady niemożliwe]
-    q2 -- tak --> q3{Działka w obszarze<br/>uzupełnienia zabudowy?}
-    q3 -- tak --> q5
-    q3 -- nie --> q4{Odbudowa, rozbudowa<br/>lub nadbudowa?}
-    q4 -- nie --> r2[Ryzyko: WZ mało prawdopodobne]
-    q4 -- tak --> q5{Dostęp do drogi publicznej<br/>i uzbrojenie?}
-    q5 -- nie --> r3[Do wyjaśnienia przed wnioskiem]
-    q5 -- tak --> r4[Szkic wniosku o WZ<br/>wzór Dz.U. 2024 poz. 351]
+    q1 -- nie wiem --> r9[Najpierw ustal, czy jest MPZP]
+    q1 -- nie --> q0{Wniosek złożony<br/>przed 1.09.2026?}
+    q0 -- tak --> q5
+    q0 -- nie --> q2{W gminie obowiązuje<br/>plan ogólny?}
+    q2 -- nie --> r1[Ryzyko: WZ nie zostanie wydana<br/>art. 59 ust. 3]
+    q2 -- tak --> q4{Odbudowa, rozbudowa, nadbudowa<br/>lub zmiana bez budowy?}
+    q4 -- tak --> q5
+    q4 -- nie --> q3{Działka w obszarze<br/>uzupełnienia zabudowy?}
+    q3 -- nie --> r2[Ryzyko: nowa zabudowa niemożliwa<br/>art. 61 ust. 1 pkt 1a]
+    q3 -- tak --> q5{Dobre sąsiedztwo, droga publiczna,<br/>uzbrojenie, grunty bez zgody?}
+    q5 -- któryś warunek NIE --> r5[Ryzyko: brak warunku koniecznego]
+    q5 -- część nie wiadomo --> r3[Do wyjaśnienia przed wnioskiem]
+    q5 -- wszystkie TAK --> r4[Szkic wniosku o WZ<br/>wzór Dz.U. 2024 poz. 351]
 ```
 
 ## 4. Architektura
@@ -103,7 +115,7 @@ Aplikacja działa lokalnie: serwer w Pythonie (biblioteka standardowa) obsługuj
 ```mermaid
 flowchart LR
     subgraph P["Przeglądarka"]
-        UI[web/index.html<br/>kroki 1–7, mapa Leaflet]
+        UI[web/index.html<br/>kroki 1–7, mapa Leaflet z web/vendor]
     end
     subgraph S["Serwer lokalny Python  –  serwer.py"]
         API[API JSON]
@@ -173,6 +185,8 @@ classDiagram
         +float sr_mieszkanie
         +float odsuniecie_boki
         +float odsuniecie_front
+        +int kondygnacje_domyslne
+        +dict odsuniecia_reczne
     }
     class WynikAnalizy {
         +float pow_dzialki
@@ -197,11 +211,14 @@ classDiagram
     }
     class DaneWZ {
         +bool mpzp
+        +bool wniosek_przed
         +bool plan_ogolny
         +bool ouz
         +bool wyjatek
+        +bool sasiedztwo
         +bool droga
         +bool media
+        +bool grunty
         +kwalifikuj()
     }
     Projekt "1" *-- "1" Dzialka
@@ -222,15 +239,22 @@ sequenceDiagram
     participant S as Serwer
     participant C as Cache
     participant U as ULDK GUGiK
-    A->>UI: wpisuje „Tomiczki 610” albo identyfikator
+    A->>UI: wpisuje „Tomiczki 53/2”, identyfikator albo kilka działek po przecinku
     UI->>S: GET /api/uldk?q=...
     S->>C: czy jest zapisana odpowiedź?
     alt w cache
         C-->>S: odpowiedź
     else brak
-        S->>U: GetParcelByIdOrNr / GetParcelById (geom_wkt, teryt, gmina, obręb)
-        U-->>S: tekst: status + rekordy
-        S->>C: zapisz
+        S->>U: GetParcelByIdOrNr / GetParcelById (geom_wkt, teryt, voivodeship, county, commune, region, parcel)
+        U-->>S: tekst: status (liczba wyników / -1) + rekordy rozdzielone „|”
+        opt status -1 (nie znaleziono)
+            S->>U: GetRegionByNameOrId – czy obręb istnieje?
+            U-->>S: obręb znaleziony / nie
+        end
+        opt kilka działek
+            S->>U: GetAggregateArea (identyfikatory, result=geom_wkt)
+        end
+        S->>C: zapisz tylko poprawną odpowiedź (błędy nie)
     end
     S->>S: parsowanie WKT, przeliczenie 2180 → WGS84
     alt jedna działka
@@ -282,7 +306,7 @@ stateDiagram-v2
     Zatwierdzony --> [*]
 ```
 
-Do obliczeń trafiają wskaźniki „wpisane” i „zatwierdzone”. Checklista zaznacza ryzyko, gdy wskaźnik nie ma źródła.
+Do obliczeń trafiają wskaźniki „wpisane” i „zatwierdzone”. „Zaproponowany” (np. z narzędzia `wczytaj_pdf.py --projekt`) **nie jest liczony**, dopóki użytkownik nie kliknie „Zatwierdź”. Checklista zaznacza ryzyko, gdy wskaźnik nie ma źródła.
 
 ## 9. Eksport karty działki
 
