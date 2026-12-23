@@ -47,6 +47,8 @@ def waliduj_punkty(pts) -> list[Punkt]:
     if len(out) < 3:
         raise ZlaGeometria("Granica działki musi mieć co najmniej 3 różne punkty.")
     if powierzchnia(out) < 1e-3:
+        if samoprzeciecia(out):
+            raise ZlaGeometria("Granica działki przecina samą siebie (kształt „ósemki”) – sprawdź kolejność punktów.")
         raise ZlaGeometria("Granica działki ma zerową powierzchnię (punkty leżą na jednej linii).")
     return out
 

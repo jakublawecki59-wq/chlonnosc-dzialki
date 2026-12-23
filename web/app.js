@@ -140,11 +140,15 @@ function rysujPlan(svg, { wybieranieFrontu = false } = {}) {
     el("text", { x: mx, y: my, class: i === fr ? "front" : "" }).textContent = String(i + 1);
   });
   // podziałka i strzałka północy
-  const dl = (x1 - x0) > 150 ? 50 : (x1 - x0) > 40 ? 10 : 5;
+  const dl = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((v) => v * s >= 45) || 500;
   el("line", { x1: 10, y1: 290, x2: 10 + dl * s, y2: 290, stroke: "#1d2327", "stroke-width": 1.5 });
-  el("text", { x: 10 + dl * s + 16, y: 290 }).textContent = dl + " m";
-  el("path", { d: "M15 6 l5 14 l-5 -4 l-5 4 z", fill: "#1d2327" });
-  el("text", { x: 15, y: 30 }).textContent = "N";
+  el("line", { x1: 10, y1: 286, x2: 10, y2: 294, stroke: "#1d2327", "stroke-width": 1 });
+  el("line", { x1: 10 + dl * s, y1: 286, x2: 10 + dl * s, y2: 294, stroke: "#1d2327", "stroke-width": 1 });
+  el("text", { x: 10 + dl * s + 18, y: 290 }).textContent = dl + " m";
+  const n = el("g", { "aria-label": "północ" });
+  n.innerHTML = '<path d="M283 6 l6 16 l-6 -5 l-6 5 z" fill="#1d2327"></path><text x="283" y="32" style="font-weight:700">N</text>';
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `Rysunek działki, ${pts.length} wierzchołków, podziałka ${dl} m, północ u góry`);
 }
 
 function ustawFront(i) {
@@ -158,7 +162,9 @@ function ustawFront(i) {
 // ---------- KROK 1: działka ----------
 async function ustawDzialke(d, skad) {
   P = { ...nowyProjekt(), ...P, dzialka: d, otoczenie: {} };
+  P.zalozenia = { ...P.zalozenia }; delete P.zalozenia.odsuniecia_reczne;  // numeracja krawędzi jest inna
   P.nazwa = "nowy projekt";
+  if (d.samoprzeciecia) toast("Uwaga: granica przecina samą siebie – sprawdź kolejność punktów w pliku.", "blad");
   A = null;
   zmiana();
   await przelicz();
@@ -204,7 +210,8 @@ async function wczytajDxf(plik) {
   const box = $("#dxf-wybor");
   box.innerHTML = '<p class="ladowanie">Czytam plik DXF</p>';
   try {
-    DXF = await api("/api/dxf", { metoda: "POST", surowe: await plik.arrayBuffer(), naglowki: { "X-Nazwa-Pliku": encodeURIComponent(plik.name) } });
+    if (typeof plik === "string") { DXF = await api("/api/test_dxf?plik=" + encodeURIComponent(plik)); plik = { name: plik }; }
+    else DXF = await api("/api/dxf", { metoda: "POST", surowe: await plik.arrayBuffer(), naglowki: { "X-Nazwa-Pliku": encodeURIComponent(plik.name) } });
     DXF.nazwa = plik.name;
     DXF.liczniki = DXF.warstwy; DXF.warstwy = Object.keys(DXF.warstwy);
     const granice = DXF.warstwy.filter((w) => DXF.znaczenia[w] === "granica działki");
@@ -220,11 +227,12 @@ async function szukajKandydatowDxf() {
   const warstwy = $$("#dxf-wybor input[type=checkbox]:checked").map((c) => c.value);
   const box = $("#dxf-kandydaci");
   const r = await api("/api/dxf_dzialki", { metoda: "POST", dane: { encje: DXF.encje, warstwy } });
-  if (!r.kandydaci.length) { box.innerHTML = '<p class="alert ostrz">Na zaznaczonych warstwach nie ma zamkniętych polilinii. Zaznacz inną warstwę albo zamknij obrys w CAD.</p>'; return; }
+  if (!warstwy.length) { box.innerHTML = '<p class="alert ostrz">Zaznacz co najmniej jedną warstwę z granicą działki.</p>'; return; }
+  if (!r.kandydaci.length) { box.innerHTML = '<p class="alert ostrz">Na zaznaczonych warstwach nie ma zamkniętego obrysu (ani polilinii zamkniętej, ani linii stykających się końcami). Zaznacz inną warstwę albo zamknij obrys w CAD.</p>'; return; }
   box.innerHTML = '<div class="lista-wynikow"></div>';
   r.kandydaci.forEach((k, i) => {
     const b = document.createElement("button");
-    b.textContent = `Obrys ${i + 1}: ${fmt(k.powierzchnia, 2, "m²")}, ${k.punkty.length} wierzchołków (warstwa ${k.warstwa})`;
+    b.textContent = `Obrys ${i + 1}: ${fmt(k.powierzchnia, 2, "m²")}, ${k.punkty.length} wierzchołków (warstwa ${k.warstwa}${k.z_linii ? ", złożony z linii" : ""})`;
     b.onclick = () => zajety(b, async () => {
       const d = await api("/api/normalizuj", { metoda: "POST", dane: { zrodlo: "DXF: " + DXF.nazwa, epsg: DXF.epsg, punkty: k.punkty, numer: "" } });
       await ustawDzialke(d, "DXF");
@@ -297,8 +305,14 @@ function rysujTabeleWskaznikow() {
       <td><div class="z-jednostka"><input data-pole="wartosc" ${d.liczba ? 'inputmode="decimal"' : ""}>${d.liczba && d.jednostka ? `<span class="jedn">${esc(d.jednostka)}</span>` : ""}</div></td>
       <td><input data-pole="zrodlo" placeholder="dokument, strona, punkt"></td>
       <td style="text-align:center"><input type="checkbox" data-pole="brak"></td>
-      <td><span class="znacznik" data-st></span></td></tr>`).join("");
+      <td><span class="znacznik" data-st></span> <button class="przycisk maly" data-zatwierdz hidden title="Wartość z pliku projektu – po sprawdzeniu w dokumencie zatwierdź, aby weszła do obliczeń">Zatwierdź</button></td></tr>`).join("");
     tb.dataset.zbudowana = "1";
+    tb.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-zatwierdz]"); if (!b) return;
+      const tr = b.closest("tr"), w = P.wskazniki[tr.dataset.k];
+      if (!w) return;
+      w.status = "zatwierdzony"; odswiezWierszWsk(tr, w); zmiana();
+    });
     tb.addEventListener("input", (e) => {
       const tr = e.target.closest("tr"); if (!tr) return;
       const k = tr.dataset.k, w = P.wskazniki[k] || (P.wskazniki[k] = { wartosc: "", zrodlo: "", brak: false, status: "" });
@@ -329,9 +343,10 @@ function odswiezWierszWsk(tr, w, takzePola = false) {
   $("input[data-pole=wartosc]", tr).disabled = !!w.brak;
   tr.classList.toggle("wylaczony", !!w.brak);
   const st = $("[data-st]", tr);
-  const opis = { zatwierdzony: ["z dokumentu", "ok"], zaproponowany: ["do sprawdzenia", "uwaga"], wpisany: ["wpisany", "info"], brak: ["plan nie określa", ""] }[w.status] || ["pusty", ""];
+  const opis = { zatwierdzony: ["zatwierdzony", "ok"], zaproponowany: ["czeka na zatwierdzenie", "uwaga"], wpisany: ["wpisany ręcznie", "info"], brak: ["plan nie określa", ""] }[w.status] || ["pusty", ""];
   if (w.wartosc && !w.zrodlo && !w.brak) { opis[0] = "brak źródła"; opis[1] = "uwaga"; }
   st.textContent = opis[0]; st.className = "znacznik " + opis[1];
+  $("[data-zatwierdz]", tr).hidden = w.status !== "zaproponowany";
 }
 
 function rysujZalozenia() {
@@ -381,7 +396,7 @@ function rysujPdf() {
     <button class="przycisk cichy maly" id="btn-md-wz">Przenieś media i dostęp do drogi do wniosku WZ</button>`;
   if (PDF.propozycje.length) {
     html += `<div class="naglowek-karty" style="margin-top:14px"><h3>Propozycje wartości (${PDF.propozycje.length})</h3>
-      <button class="przycisk maly" id="btn-przyjmij-wsz">Przyjmij wszystkie pewne</button></div>`;
+      <button class="przycisk maly" id="btn-przyjmij-wsz" title="Przyjmuje najpewniejszą propozycję (pewność ≥ 70%) dla każdego parametru">Przyjmij wszystkie pewne</button></div>`;
     html += PDF.propozycje.map((p, i) => `<div class="propozycja ${p.decyzja}" data-i="${i}">
       <div><b>${esc(p.etykieta)}</b><br><span class="male">str. ${p.strona} · pewność</span><span class="pewnosc" title="${Math.round(p.pewnosc * 100)}%"><span style="width:${Math.round(p.pewnosc * 100)}%"></span></span></div>
       <div class="z-jednostka"><input value="${esc(p.wartosc)}" data-wart>${p.jednostka ? `<span class="jedn">${esc(p.jednostka)}</span>` : ""}</div>
@@ -439,7 +454,7 @@ function rysujAnalize() {
   const w = A.wynik;
   const kafle = [["Powierzchnia działki", w.pow_dzialki, 0, "m²"], ["Maks. powierzchnia zabudowy", w.max_zabudowa, 0, "m²", true],
     ["Maks. powierzchnia całkowita", w.max_calkowita, 0, "m²", true], ["Min. pow. biologicznie czynna", w.min_pbc, 0, "m²"],
-    ["Szacunkowa PUM", w.pum, 0, "m²"], ["Mieszkania / miejsca post.", null]];
+    ["Obszar dopuszczalnej zabudowy", w.pow_obszaru_zabudowy, 0, "m²"], ["Szacunkowa PUM", w.pum, 0, "m²"], ["Mieszkania / miejsca post.", null]];
   $("#kafle").innerHTML = kafle.map(([t, v, nd, j, ak]) => v === null && t.startsWith("Mieszkania")
     ? `<div class="kafel"><span>${t}</span><b>${w.mieszkania ?? "–"} / ${w.miejsca_postojowe ?? "–"}</b><small>szacunek</small></div>`
     : `<div class="kafel ${ak ? "akcent" : ""}"><span>${t}</span><b>${fmt(v, nd)}</b><small>${j}</small></div>`).join("");
@@ -450,9 +465,11 @@ function rysujAnalize() {
     ["Obszar dopuszczalnej zabudowy", w.pow_obszaru_zabudowy, "m²"], ["Maks. zabudowa wg wskaźnika z planu", w.max_zabudowa_plan, "m²"],
     ["Maks. powierzchnia zabudowy (przyjęta)", w.max_zabudowa, "m²"], ["Maks. powierzchnia całkowita", w.max_calkowita, "m²"],
     ["Min. powierzchnia całkowita", w.min_calkowita, "m²"], ["Min. powierzchnia biologicznie czynna", w.min_pbc, "m²"],
-    ["Pozostaje na dojazdy i utwardzenia", w.bilans_utwardzenia, "m²"], ["Szerokość obszaru zabudowy wzdłuż frontu", w.szer_obszaru_zabudowy, "m"]];
-  $("#tabela-wyniki tbody").innerHTML = wiersze.map(([a, v, j]) => `<tr><td>${esc(a)}</td><td class="liczba">${fmt(v, 2, j)}</td></tr>`).join("") +
-    `<tr><td colspan="2" class="male">Obszar zabudowy liczony metodą: ${w.metoda_obszaru === "shapely" ? "shapely (dokładna)" : "przycinania półpłaszczyznami"}</td></tr>`;
+    ["Pozostaje na dojazdy i utwardzenia", w.bilans_utwardzenia, "m²"], ["Szerokość obszaru zabudowy wzdłuż frontu", w.szer_obszaru_zabudowy, "m"],
+    [`Liczba kondygnacji do obliczeń${w.kondygnacje_zrodlo ? " (" + w.kondygnacje_zrodlo + ")" : ""}`, w.kondygnacje_przyjete, "", 0]];
+  const metody = { shapely: "dokładna (biblioteka shapely)", "półpłaszczyzny": "przycinanie półpłaszczyznami (działka wypukła – wynik dokładny)", siatka: "siatka punktów (działka wklęsła – wynik przybliżony)" };
+  $("#tabela-wyniki tbody").innerHTML = wiersze.map(([a, v, j, nd]) => `<tr><td>${esc(a)}</td><td class="liczba">${fmt(v, nd ?? 2, j)}</td></tr>`).join("") +
+    `<tr><td colspan="2" class="male">Obszar zabudowy – metoda: ${esc(metody[w.metoda_obszaru] || w.metoda_obszaru || "–")}</td></tr>`;
   const box = $("#odsuniecia");
   const reczne = P.zalozenia.odsuniecia_reczne || {};
   const aktywny = document.activeElement && document.activeElement.dataset.krawedz;
@@ -467,8 +484,14 @@ function rysujAnalize() {
 function rysujOtoczenie() {
   const o = P.otoczenie;
   const m = o.mpzp;
-  $("#wynik-mpzp").innerHTML = m ? `<div class="alert ${m.jest_plan ? "ok" : "ostrz"}" style="margin-top:10px"><b>${m.jest_plan ? "W tym miejscu jest plan miejscowy." : "W KIMPZP brak planu w tym miejscu."}</b>
-    ${m.opis ? `<br><span class="male">${esc(m.opis).slice(0, 600)}</span>` : ""}<br><span class="male">${esc(m.uwaga || "")}</span></div>` : "";
+  const stanMpzp = m ? (m.jest_plan === true ? ["ok", "W tym miejscu obowiązuje plan miejscowy (wg KIMPZP)."]
+    : m.jest_plan === false ? ["ostrz", "W Krajowej Integracji MPZP nie ma planu w tym miejscu – prawdopodobnie ścieżka WZ."]
+    : ["ostrz", "Nie udało się ustalić, czy jest plan – sprawdź w gminie."]) : null;
+  const bezpiecznyLink = (u) => /^https:\/\//.test(u || "") ? `<a href="${esc(u)}" target="_blank" rel="noopener">${u.includes("Rysunek") ? "rysunek" : "dokument"}</a>` : "";
+  $("#wynik-mpzp").innerHTML = m ? `<div class="alert ${stanMpzp[0]}" style="margin-top:10px"><b>${stanMpzp[1]}</b>
+    ${(m.plany || []).map((pl) => `<br>• ${esc(pl.tytul)}${pl.status ? ` <span class="male">(${esc(pl.status)})</span>` : ""} ${bezpiecznyLink(pl.dokument)} ${bezpiecznyLink(pl.rysunek)}`).join("")}
+    ${!(m.plany || []).length && m.opis ? `<br><span class="male">${esc(m.opis)}</span>` : ""}
+    <br><span class="male">${esc(m.uwaga || "")} Sprawdzono: ${esc(m.sprawdzono || "")}.</span></div>` : "";
   const t = o.teren;
   $("#wynik-nmt").innerHTML = t ? `<table class="tabela" style="margin-top:10px"><tbody>
     <tr><td>Wysokość min. / maks.</td><td class="liczba">${fmt(t.h_min, 2)} / ${fmt(t.h_max, 2)} m n.p.m.</td></tr>
@@ -497,11 +520,18 @@ function rysujChecklisty() {
 }
 
 // ---------- KROK 6: WZ ----------
-const POLA_ZAMIERZENIA = [["funkcja", "Rodzaj zamierzenia / funkcja"], ["pow_zabudowy", "Planowana powierzchnia zabudowy [m²]"], ["kondygnacje", "Liczba kondygnacji nadziemnych"],
-  ["szer_elewacji", "Szerokość elewacji frontowej [m]"], ["wys_elewacji", "Wysokość górnej krawędzi elewacji frontowej [m]"], ["wysokosc", "Wysokość budynku [m]"],
-  ["dach", "Geometria dachu"], ["pbc", "Planowana pow. biologicznie czynna [m²]"], ["pum", "Powierzchnia użytkowa / kubatura"],
-  ["woda", "Woda"], ["energia", "Energia elektryczna"], ["gaz", "Gaz"], ["ogrzewanie", "Ogrzewanie"], ["scieki", "Ścieki"], ["wody_opadowe", "Wody opadowe"], ["odpady", "Odpady"],
-  ["droga", "Dostęp do drogi publicznej"], ["organ", "Organ (np. Wójt Gminy Stęszew)"]];
+// kolejność i numeracja jak w formularzu z Dz.U. 2024 poz. 351
+const POLA_ZAMIERZENIA = [["organ", "1. Organ (np. Burmistrz Gminy Stęszew)"], ["funkcja", "7.1 / B.2. Nazwa inwestycji, funkcja budynku"],
+  ["obecne", "7.4. Obecny sposób zagospodarowania terenu"], ["projektowane", "7.5. Projektowany sposób zagospodarowania"],
+  ["pow_zabudowy", "7.6.1. Projektowana powierzchnia zabudowy [m²]"], ["pbc", "7.6.2. Projektowana pow. biologicznie czynna [m²]"],
+  ["przeksztalcenie", "7.6.3. Powierzchnia podlegająca przekształceniu [m²]"], ["droga", "8. Obsługa komunikacyjna (dostęp do drogi)"],
+  ["woda", "A.1.1. Woda"], ["scieki", "A.1.2. Ścieki"], ["wody_opadowe", "A.1.4. Wody opadowe"], ["energia", "A.1.5. Energia elektryczna"],
+  ["gaz", "A.1.6. Gaz"], ["ogrzewanie", "A.1.7. Źródło ciepła"], ["odpady", "A.1.8. Odpady"], ["lacznosc", "A.1.9. Łączność"],
+  ["lokale", "B.2.1. Liczba lokali mieszkalnych"], ["szer_elewacji", "B.4.1. Szerokość elewacji frontowej [m]"],
+  ["pow_nadziemna", "B.4.2. Suma pow. kondygnacji nadziemnych [m²]"], ["kondygnacje", "B.4.3. Liczba kondygnacji nadziemnych"],
+  ["wysokosc", "B.4.6. Wysokość budynku [m]"], ["wys_elewacji", "Wysokość górnej krawędzi elewacji frontowej [m]"],
+  ["dach", "B.4.7 / B.5. Dach: rodzaj, kąt, kalenica"], ["odl_okna", "B.6. Odległość ściany z oknami od granicy [m]"],
+  ["odl_bez_okien", "B.7. Odległość ściany bez okien od granicy [m]"]];
 
 function rysujWz() {
   const pyt = $("#pytania-wz");
@@ -513,7 +543,10 @@ function rysujWz() {
   }).join("");
   const kw = A ? A.kwalifikacja : null;
   const wz = $("#wynik-wz");
-  if (kw) { wz.className = "alert " + ({ mozliwe: "ok", niepotrzebne: "ok", ryzyko: "ryzyko" }[kw.wynik] || "ostrz"); wz.innerHTML = `<b>${esc(kw.tytul)}</b><br>${esc(kw.opis)}`; }
+  if (kw) {
+    wz.className = "alert " + ({ mozliwe: "ok", niepotrzebne: "ok", ryzyko: "ryzyko" }[kw.wynik] || "ostrz");
+    wz.innerHTML = `<b>${esc(kw.tytul)}</b><br>${esc(kw.opis)}` + ((kw.podstawa || []).length ? `<br><span class="male">Podstawa: ${esc(kw.podstawa.join("; "))}</span>` : "");
+  }
   else wz.textContent = "";
   const box = $("#pola-zamierzenia");
   if (!box.dataset.zbudowane) {
@@ -521,7 +554,8 @@ function rysujWz() {
     box.dataset.zbudowane = "1";
     box.addEventListener("input", (e) => { const k = e.target.dataset.k; if (k) { P.zamierzenie[k] = e.target.value; zmiana({ przeliczaj: false }); } });
   }
-  const pod = A ? { pow_zabudowy: A.wynik.max_zabudowa && `maks. ${fmt(A.wynik.max_zabudowa, 0)}`, pbc: A.wynik.min_pbc && `min. ${fmt(A.wynik.min_pbc, 0)}` } : {};
+  const pod = A ? { pow_zabudowy: A.wynik.max_zabudowa && `maks. ${fmt(A.wynik.max_zabudowa, 0)}`, pbc: A.wynik.min_pbc && `min. ${fmt(A.wynik.min_pbc, 0)}`,
+    pow_nadziemna: A.wynik.max_calkowita && `maks. ${fmt(A.wynik.max_calkowita, 0)}` } : {};
   for (const inp of $$("input", box)) {
     if (inp !== document.activeElement) inp.value = P.zamierzenie[inp.dataset.k] || "";
     inp.placeholder = pod[inp.dataset.k] || "";
@@ -593,6 +627,7 @@ async function start() {
   strefaUpuszczania($("#drop-dxf"), $("#plik-dxf"), wczytajDxf);
   strefaUpuszczania($("#drop-pdf"), $("#plik-pdf"), (f) => wczytajPdf(f));
   $$("[data-testpdf]").forEach((b) => b.addEventListener("click", () => wczytajPdf(b.dataset.testpdf)));
+  $$("[data-testdxf]").forEach((b) => b.addEventListener("click", () => wczytajDxf(b.dataset.testdxf)));
 
   $("#odsuniecia").addEventListener("input", (e) => {
     const i = e.target.dataset.krawedz; if (i === undefined) return;
@@ -618,8 +653,12 @@ async function start() {
   $$("[data-eksport]").forEach((b) => b.addEventListener("click", () => eksportuj(b.dataset.eksport, b)));
   $("#btn-mpzp").addEventListener("click", (e) => {
     if (!A || !A.mapa.dzialka.length) { toast("Potrzebna działka w układzie państwowym (z ULDK lub DXF z georeferencją).", "blad"); return; }
-    const c = A.mapa.dzialka.reduce((s, p) => [s[0] + p[0] / A.mapa.dzialka.length, s[1] + p[1] / A.mapa.dzialka.length], [0, 0]);
-    zajety(e.currentTarget, async () => { P.otoczenie.mpzp = await api(`/api/mpzp?lat=${c[0]}&lon=${c[1]}`); zmiana(); rysujOtoczenie(); });
+    zajety(e.currentTarget, async () => {
+      P.otoczenie.mpzp = await api("/api/mpzp", { metoda: "POST", dane: { punkty: P.dzialka.punkty, epsg: P.dzialka.epsg } });
+      if (P.otoczenie.mpzp.jest_plan === true && P.wz.mpzp == null) P.wz.mpzp = true;
+      zmiana(); rysujOtoczenie();
+      if (mapa2 && P.otoczenie.mpzp.punkt_wgs) L.circleMarker(P.otoczenie.mpzp.punkt_wgs, { radius: 6, color: "#2f6fb0" }).bindTooltip("punkt sprawdzenia MPZP").addTo(mapa2);
+    });
   });
   $("#btn-nmt").addEventListener("click", (e) => {
     if (!P.dzialka) { toast("Najpierw wybierz działkę.", "blad"); return; }

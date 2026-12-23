@@ -1,6 +1,14 @@
-"""Tworzy fikcyjne dokumenty testowe: decyzję WZ i fragment uchwały MPZP (PDF).
+"""Tworzy fikcyjne dane testowe w data/test/:
 
-Dokumenty są oznaczone jako PRZYKŁAD i nie dotyczą żadnej rzeczywistej działki.
+  decyzja_wz_przyklad.pdf      – decyzja WZ (2 strony), wartości zgodne z projektem „Przykład”
+  decyzja_wz_realistyczna.pdf  – decyzja WZ ze sformułowaniami jak w prawdziwych decyzjach
+  mpzp_przyklad.pdf            – fragment uchwały MPZP
+  skan_bez_tekstu.pdf          – „skan” (sam obraz, bez warstwy tekstowej) – test komunikatu o OCR
+  przyklad_dzialka.dxf         – działka w układzie lokalnym (polilinie) – 916,00 m²
+  dzialka_z_linii_1992.dxf     – ta sama działka narysowana osobnymi liniami (LINE) w PUWG 1992
+  dzialka_2000_osie_xy.dxf     – działka w PUWG 2000 strefa 6 zapisana geodezyjnie (X = północ)
+
+Wszystkie dokumenty są oznaczone jako PRZYKŁAD i nie dotyczą żadnej rzeczywistej działki.
 Uruchom:  python narzedzia/generuj_dane_testowe.py
 """
 from pathlib import Path
@@ -15,6 +23,8 @@ from reportlab.pdfbase.ttfonts import TTFont  # noqa: E402
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, PageBreak  # noqa: E402
 
 from chlonnosc.konfiguracja import KATALOG_FONTOW, KATALOG_GLOWNY  # noqa: E402
+from chlonnosc.dxf_io import ZapisDxf  # noqa: E402
+from chlonnosc.uklady import przelicz, wgs84_na_plaski  # noqa: E402
 
 pdfmetrics.registerFont(TTFont("DejaVu", str(KATALOG_FONTOW / "DejaVuSans.ttf")))
 pdfmetrics.registerFont(TTFont("DejaVu-B", str(KATALOG_FONTOW / "DejaVuSans-Bold.ttf")))
@@ -66,6 +76,71 @@ MPZP = [
 ]
 
 
+WZ_REALISTYCZNA = [
+    ("n", "PRZYKŁAD – DOKUMENT FIKCYJNY DO TESTÓW APLIKACJI"),
+    ("t", "Burmistrz Miasta i Gminy Przykładowo, dnia 3 lutego 2026 r. Znak: GN.6730.123.2026"),
+    ("n", "DECYZJA Nr 123/2026 o warunkach zabudowy"),
+    ("t", "ustalam warunki zabudowy dla inwestycji polegającej na budowie budynku mieszkalnego jednorodzinnego "
+          "wolnostojącego wraz z infrastrukturą techniczną na działce nr 53/2 obręb Testowo."),
+    ("t", "1) linia nowej zabudowy – nieprzekraczalna, w odległości 8,0 m od frontowej granicy działki;"),
+    ("t", "2) wskaźnik wielkości powierzchni nowej zabudowy w stosunku do powierzchni działki – maks. 25%;"),
+    ("t", "3) szerokość elewacji frontowej – od 12,0 m do 18,0 m;"),
+    ("t", "4) wysokość górnej krawędzi elewacji frontowej, jej gzymsu lub attyki – do 4,0 m;"),
+    ("t", "5) wysokość budynku – do 9,5 m; maksymalna liczba kondygnacji nadziemnych: 2; dopuszcza się 1 kondygnację podziemną;"),
+    ("t", "6) geometria dachu – dach dwuspadowy o kącie nachylenia połaci 35–45°, układ głównej kalenicy równoległy do frontu;"),
+    ("t", "7) intensywność zabudowy – min. 0,05, maks. 0,6; powierzchnia biologicznie czynna – min. 40% powierzchni działki;"),
+    ("t", "8) minimum 2 miejsca postojowe dla każdego lokalu mieszkalnego."),
+    ("t", "Obsługa komunikacyjna z drogi gminnej istniejącym zjazdem. Zaopatrzenie w wodę z sieci wodociągowej."),
+]
+
+# kształt działki testowej DXF [m] (jak w przyklad_dzialka.dxf)
+KSZTALT = [(0, 0), (32, 0), (32, 28), (4, 30), (0, 22)]
+
+
+def zapisz_dxf_z_linii() -> Path:
+    """Działka narysowana osobnymi odcinkami LINE w PUWG 1992 (okolice Stęszewa, położenie fikcyjne)."""
+    e0, n0 = wgs84_na_plaski(52.2860, 16.7030, 2180)
+    pts = [(e0 + x, n0 + y) for x, y in KSZTALT]
+    linie = []
+    for i in range(len(pts)):
+        (xa, ya), (xb, yb) = pts[i], pts[(i + 1) % len(pts)]
+        linie.append(f"0\nLINE\n8\nGRANICA_DZIALKI\n10\n{xa:.3f}\n20\n{ya:.3f}\n30\n0\n11\n{xb:.3f}\n21\n{yb:.3f}\n31\n0")
+    linie.append(f"0\nLINE\n8\nDROGA_KRAWEDZ\n10\n{pts[0][0]:.3f}\n20\n{pts[0][1] - 3:.3f}\n30\n0\n11\n{pts[1][0]:.3f}\n21\n{pts[1][1] - 3:.3f}\n31\n0")
+    tekst = "0\nSECTION\n2\nENTITIES\n" + "\n".join(linie) + "\n0\nENDSEC\n0\nEOF\n"
+    plik = KATALOG_GLOWNY / "data" / "test" / "dzialka_z_linii_1992.dxf"
+    plik.write_text(tekst, encoding="utf-8")
+    return plik
+
+
+def zapisz_dxf_2000_osie_xy() -> Path:
+    """Działka w PUWG 2000 strefa 6 zapisana jak u geodety: X = północ, Y = wschód (osie zamienione)."""
+    e0, n0 = wgs84_na_plaski(52.2860, 16.7030, 2180)
+    pts_2000 = przelicz([[e0 + x, n0 + y] for x, y in KSZTALT], 2180, 2177)
+    z = ZapisDxf()
+    z.warstwa("EWID_DZIALKI", 7)
+    z.polilinia("EWID_DZIALKI", [[n, e] for e, n in pts_2000])  # zamiana osi
+    plik = KATALOG_GLOWNY / "data" / "test" / "dzialka_2000_osie_xy.dxf"
+    plik.write_text(z.jako_tekst(), encoding="utf-8")
+    return plik
+
+
+def zapisz_skan() -> Path:
+    """PDF z samym obrazem strony (jak skan bez OCR)."""
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    obraz = Image.new("RGB", (1240, 1754), "white")
+    rys = ImageDraw.Draw(obraz)
+    for i, linia in enumerate(["PRZYKLAD - SKAN BEZ WARSTWY TEKSTOWEJ", "DECYZJA o warunkach zabudowy",
+                               "maksymalna powierzchnia zabudowy 30 %"]):
+        rys.text((120, 160 + i * 60), linia, fill="black")
+    plik = KATALOG_GLOWNY / "data" / "test" / "skan_bez_tekstu.pdf"
+    c = canvas.Canvas(str(plik), pagesize=A4)
+    c.drawImage(ImageReader(obraz), 0, 0, width=A4[0], height=A4[1])
+    c.save()
+    return plik
+
+
 def zapisz(nazwa: str, tresc: list) -> Path:
     plik = KATALOG_GLOWNY / "data" / "test" / nazwa
     doc = SimpleDocTemplate(str(plik), pagesize=A4, title=nazwa)
@@ -81,4 +156,9 @@ def zapisz(nazwa: str, tresc: list) -> Path:
 
 if __name__ == "__main__":
     print(zapisz("decyzja_wz_przyklad.pdf", WZ))
+    print(zapisz("decyzja_wz_realistyczna.pdf", WZ_REALISTYCZNA))
     print(zapisz("mpzp_przyklad.pdf", MPZP))
+    print(zapisz_skan())
+    print(zapisz_dxf_z_linii())
+    print(zapisz_dxf_2000_osie_xy())
+    print("Plik przyklad_dzialka.dxf jest stały (zapisany ręcznie) – nie jest nadpisywany.")

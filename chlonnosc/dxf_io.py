@@ -246,8 +246,10 @@ class ZapisDxf:
         self.encje.append(f"0\nTEXT\n8\n{warstwa}\n10\n{punkt[0]:.3f}\n20\n{punkt[1]:.3f}\n30\n0\n40\n{wysokosc:.3f}\n1\n{_tekst_dxf(tresc)}\n50\n{obrot:.2f}")
 
     def jako_tekst(self) -> str:
-        naglowek = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n6\n0\nENDSEC"
-        tabela = (f"0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n{len(self.warstwy)}\n"
+        naglowek = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC"
+        ltype = ("0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n"
+                 "0\nENDTAB\n")
+        tabela = (f"0\nSECTION\n2\nTABLES\n{ltype}0\nTABLE\n2\nLAYER\n70\n{len(self.warstwy)}\n"
                   + "\n".join(f"0\nLAYER\n2\n{n}\n70\n0\n62\n{k}\n6\nCONTINUOUS" for n, k in self.warstwy.items())
                   + "\n0\nENDTAB\n0\nENDSEC")
         encje = "0\nSECTION\n2\nENTITIES\n" + "\n".join(self.encje) + "\n0\nENDSEC\n0\nEOF\n"
