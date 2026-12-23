@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chłonność działki</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 26 9 5l19 4-3 17z' fill='%231f3a4d'/%3E%3Cpath d='M10 21l3-11 9 2-2 9z' fill='%23c8642a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="styl.css">
+</head>
+<body>
+<header class="gora">
+  <div class="marka">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M4 26 9 5l19 4-3 17z" fill="#1f3a4d"/><path d="M10 21l3-11 9 2-2 9z" fill="#c8642a"/></svg>
+    <div><strong>Chłonność działki</strong><span id="nazwa-projektu">nowy projekt</span></div>
+  </div>
+  <div class="akcje-gora">
+    <button class="przycisk cichy" id="btn-nowy" title="Zacznij od pustego projektu">Nowy</button>
+    <label class="przycisk cichy" title="Wczytaj zapisany plik projektu .json">Otwórz<input type="file" id="plik-projekt" accept=".json" hidden></label>
+    <button class="przycisk cichy" id="btn-zapisz" title="Zapisz projekt jako plik .json">Zapisz</button>
+    <button class="przycisk" id="btn-demo">Przykład</button>
+  </div>
+</header>
+
+<div class="uklad">
+  <nav class="kroki" id="kroki" aria-label="Kroki analizy">
+    <button data-krok="dzialka" class="aktywny"><b>1</b><span>Działka</span><i id="st-dzialka"></i></button>
+    <button data-krok="dokumenty"><b>2</b><span>Wskaźniki</span><i id="st-dokumenty"></i></button>
+    <button data-krok="analiza"><b>3</b><span>Analiza</span><i id="st-analiza"></i></button>
+    <button data-krok="otoczenie"><b>4</b><span>Otoczenie</span><i id="st-otoczenie"></i></button>
+    <button data-krok="checklista"><b>5</b><span>Checklista</span><i id="st-checklista"></i></button>
+    <button data-krok="wz"><b>6</b><span>Wniosek WZ</span><i id="st-wz"></i></button>
+    <button data-krok="eksport"><b>7</b><span>Karta i eksport</span><i></i></button>
+    <div class="podsumowanie-boczne" id="boczne"></div>
+  </nav>
+
+  <main id="tresc">
+    <!-- 1. DZIAŁKA -->
+    <section class="krok aktywny" id="krok-dzialka">
+      <h1>Działka</h1>
+      <p class="opis">Znajdź działkę w ewidencji (ULDK GUGiK), kliknij ją na mapie albo wczytaj granicę z pliku DXF.</p>
+      <div class="siatka-2">
+        <div class="karta">
+          <h2>Wyszukaj w ewidencji</h2>
+          <form id="form-szukaj" class="wiersz">
+            <input id="pole-szukaj" placeholder="np. Tomiczki 610  albo  302507_2.0012.610" autocomplete="off">
+            <button class="przycisk">Szukaj</button>
+          </form>
+          <p class="podpowiedz">Wpisz <b>obręb i numer</b> („Krzewina 134”), pełny identyfikator działki lub kilka identyfikatorów po przecinku (działka scalona). Możesz też kliknąć działkę na mapie.</p>
+          <div id="wyniki-szukaj"></div>
+          <h2>Granica z pliku DXF</h2>
+          <label class="upuszczanie" id="drop-dxf"><input type="file" id="plik-dxf" accept=".dxf" hidden>
+            <span>Upuść plik <b>.dxf</b> lub kliknij, aby wybrać</span></label>
+          <div id="dxf-wybor"></div>
+        </div>
+        <div class="karta mapa-karta">
+          <div id="mapa1" class="mapa"></div>
+          <div class="pasek-mapy"><span id="info-mapa1">Kliknij na mapie, aby pobrać działkę w tym miejscu.</span></div>
+        </div>
+      </div>
+      <div class="karta" id="karta-dzialka" hidden>
+        <div class="naglowek-karty"><h2 id="tytul-dzialki">Wybrana działka</h2><span class="znacznik" id="zrodlo-dzialki"></span></div>
+        <div class="siatka-2">
+          <div>
+            <dl class="parametry" id="parametry-dzialki"></dl>
+            <h3>Front działki (krawędź od strony drogi)</h3>
+            <p class="podpowiedz">Front decyduje o linii zabudowy i szerokości elewacji. Kliknij krawędź na rysunku albo wybierz z listy.</p>
+            <select id="wybor-frontu"></select>
+          </div>
+          <div><svg id="rys-dzialki" class="rysunek" viewBox="0 0 300 300"></svg></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. WSKAŹNIKI -->
+    <section class="krok" id="krok-dokumenty">
+      <h1>Wskaźniki z dokumentu</h1>
+      <p class="opis">Wczytaj PDF decyzji WZ lub uchwały MPZP – program zaproponuje wartości z cytatem i numerem strony. <b>Każdą wartość zatwierdzasz sam.</b> Możesz też wpisać wszystko ręcznie.</p>
+      <div class="karta">
+        <label class="upuszczanie" id="drop-pdf"><input type="file" id="plik-pdf" accept=".pdf" hidden>
+          <span>Upuść <b>PDF</b> decyzji WZ / uchwały MPZP lub kliknij, aby wybrać</span></label>
+        <div class="wiersz male"><span>Nie masz pliku pod ręką?</span>
+          <button class="przycisk cichy" data-testpdf="decyzja_wz_przyklad.pdf">przykładowa decyzja WZ</button>
+          <button class="przycisk cichy" data-testpdf="mpzp_przyklad.pdf">przykładowy MPZP</button></div>
+        <div id="pdf-wynik"></div>
+      </div>
+      <div class="karta">
+        <div class="naglowek-karty"><h2>Wskaźniki (okno ręcznego wprowadzania)</h2>
+          <span class="male" id="licznik-wsk"></span></div>
+        <p class="podpowiedz">Wpisz wartość i źródło (np. „decyzja WZ, s. 2, pkt 1b”). Zaznacz „plan nie określa”, gdy dokument nie podaje danego parametru. Przecinek i kropka działają tak samo.</p>
+        <div class="tabela-przewijana"><table class="tabela" id="tabela-wsk">
+          <thead><tr><th>Parametr</th><th>Wartość</th><th>Źródło</th><th title="Plan nie określa">Nie określa</th><th>Status</th></tr></thead>
+          <tbody></tbody></table></div>
+      </div>
+      <div class="karta">
+        <h2>Założenia projektowe</h2>
+        <p class="podpowiedz">Używane, gdy dokument czegoś nie określa, oraz do szacunku liczby mieszkań.</p>
+        <div class="siatka-4" id="zalozenia"></div>
+      </div>
+    </section>
+
+    <!-- 3. ANALIZA -->
+    <section class="krok" id="krok-analiza">
+      <h1>Analiza chłonności</h1>
+      <div class="wskazniki-glowne" id="kafle"></div>
+      <div class="alert" id="ograniczajacy"></div>
+      <div id="ostrzezenia"></div>
+      <div class="siatka-2">
+        <div class="karta"><h2>Plan działki</h2><svg id="rys-analiza" class="rysunek" viewBox="0 0 300 300"></svg>
+          <p class="legenda"><i class="l-dz"></i>granica <i class="l-oz"></i>obszar zabudowy <i class="l-fr"></i>front</p></div>
+        <div class="karta"><h2>Wyniki</h2><table class="tabela" id="tabela-wyniki"><tbody></tbody></table>
+          <h3>Odsunięcia od krawędzi</h3>
+          <p class="podpowiedz">Domyślnie: front = linia zabudowy, pozostałe = odsunięcie od granic. Wpisz inną wartość, gdy plan lub przepisy wymagają (np. 3 m przy ścianie bez okien).</p>
+          <div id="odsuniecia" class="siatka-4"></div></div>
+      </div>
+    </section>
+
+    <!-- 4. OTOCZENIE -->
+    <section class="krok" id="krok-otoczenie">
+      <h1>Otoczenie i dane GUGiK</h1>
+      <div class="siatka-2">
+        <div class="karta mapa-karta"><div id="mapa2" class="mapa duza"></div></div>
+        <div class="karta">
+          <h2>Warstwy mapy</h2><div id="warstwy"></div>
+          <h2>Plan miejscowy (KIMPZP)</h2>
+          <p class="podpowiedz">Orientacyjne sprawdzenie w Krajowej Integracji MPZP w środku działki. Nie zastępuje wypisu z gminy.</p>
+          <button class="przycisk" id="btn-mpzp">Sprawdź MPZP</button><div id="wynik-mpzp"></div>
+          <h2>Ukształtowanie terenu (NMT)</h2>
+          <p class="podpowiedz">Wysokości narożników działki z numerycznego modelu terenu GUGiK.</p>
+          <button class="przycisk" id="btn-nmt">Pobierz wysokości</button><div id="wynik-nmt"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. CHECKLISTA -->
+    <section class="krok" id="krok-checklista">
+      <h1>Checklista końcowa</h1>
+      <p class="opis">Punkty oznaczone „auto” program ocenia sam z danych. Pozostałe ustaw po sprawdzeniu źródła.</p>
+      <div class="alert" id="ocena-checklisty"></div>
+      <div id="lista-checklisty"></div>
+    </section>
+
+    <!-- 6. WZ -->
+    <section class="krok" id="krok-wz">
+      <h1>Wniosek o warunki zabudowy</h1>
+      <p class="alert ostrz" id="zastrz-wz"></p>
+      <div class="siatka-2">
+        <div class="karta"><h2>Kwalifikacja</h2><div id="pytania-wz"></div><div id="wynik-wz" class="alert"></div></div>
+        <div class="karta"><h2>Planowane zamierzenie</h2>
+          <p class="podpowiedz">Te pola trafią do szkicu wniosku. Dane osobowe wpiszesz ręcznie w Wordzie – program ich nie zapisuje.</p>
+          <div id="pola-zamierzenia"></div>
+          <button class="przycisk glowny" data-eksport="docx">Pobierz szkic wniosku (DOCX)</button></div>
+      </div>
+    </section>
+
+    <!-- 7. EKSPORT -->
+    <section class="krok" id="krok-eksport">
+      <h1>Karta działki i eksport</h1>
+      <div class="siatka-eksport">
+        <button class="kafel-eksport" data-eksport="pdf"><b>PDF</b><span>Karta działki – rysunek, wyniki, wskaźniki ze źródłami, checklista</span></button>
+        <button class="kafel-eksport" data-eksport="xlsx"><b>XLSX</b><span>Zestawienie: wyniki, wskaźniki, checklista, współrzędne</span></button>
+        <button class="kafel-eksport" data-eksport="dxf"><b>DXF</b><span>Granica, obszar zabudowy i front – do ArchiCADa / AutoCADa</span></button>
+        <button class="kafel-eksport" data-eksport="docx"><b>DOCX</b><span>Szkic wniosku o warunki zabudowy</span></button>
+        <button class="kafel-eksport" data-eksport="json"><b>JSON</b><span>Cały projekt – do dalszej pracy lub przekazania w zespole</span></button>
+      </div>
+      <p class="male" id="zastrzezenie"></p>
+    </section>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="app.js"></script>
+</body>
+</html>

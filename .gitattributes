@@ -1,0 +1,8 @@
+# Końce linii: domyślnie LF, skrypty Windows CRLF, pliki binarne bez zmian
+* text=auto eol=lf
+*.bat text eol=crlf
+*.pdf binary
+*.ttf binary
+*.png binary
+*.xlsx binary
+*.docx binary

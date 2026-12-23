@@ -1,0 +1,20 @@
+# dane prywatne – mapy i dokumenty klientów trzymamy poza repozytorium
+data/private/
+*.private.*
+*.pln
+*.dwg
+
+# pliki systemowe i edytorów
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/
+__pycache__/
+*.log
+
+# Python i aplikacja
+.venv/
+.pytest_cache/
+cache/
+*.pyc

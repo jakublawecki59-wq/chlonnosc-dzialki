@@ -1,0 +1,9 @@
+# Chłonność działki – biblioteki Pythona (Python 3.10–3.13)
+pdfplumber>=0.10      # odczyt tekstu z PDF decyzji WZ / MPZP
+pypdf>=4.0            # zapasowy odczyt PDF
+reportlab>=4.0        # karta działki w PDF
+openpyxl>=3.1         # zestawienie XLSX
+python-docx>=1.1      # szkic wniosku o WZ (DOCX)
+requests>=2.31        # usługi GUGiK (ULDK, WMS, NMT)
+shapely>=2.0          # dokładny obszar zabudowy (bez niej działa metoda zastępcza)
+pytest>=8.0           # testy
