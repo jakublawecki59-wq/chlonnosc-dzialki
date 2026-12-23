@@ -35,7 +35,7 @@ Zaznaczaj ☐ → ☑. Jeśli coś nie działa – zrób zrzut ekranu i załóż
 | 2 | **Przykład** (prawy górny róg) | działka 610 (fikcyjna), 1192,52 m², zielone kropki przy krokach 1–3 |
 | 3 | Krok 1: wpisz `Tomiczki 53/2` → Szukaj | działka z ULDK, 30 059,40 m², gm. Stęszew, obrys na mapie |
 | 4 | Krok 1: wpisz `Tomiczki 610` → Szukaj | czerwony komunikat: w obrębie Tomiczki ULDK nie znalazła działki nr 610 |
-| 5 | Krok 1: wpisz `Tomiczki 53/2, 52/7` | jedna działka scalona „53/2 + 52/7” (ok. 76 627 m²) |
+| 5 | Krok 1: po wczytaniu 53/2 kliknij „＋ Dołącz sąsiednią działkę”, wpisz `Tomiczki 52/7` (albo kliknij ją na mapie) | „Działka nr 53/2 + 52/7”, 76 626,62 m², lista 2 działek z przyciskami „usuń”. Dołączenie 64/4 (nie graniczy) → komunikat, tryb łączenia zostaje. „usuń” przy 52/7 → wraca sama 53/2. Przy „Przykładzie” przycisk jest wyłączony |
 | 6 | Krok 1: kliknij inną działkę na mapie (przybliż – widać numery działek) | pobiera działkę w tym miejscu |
 | 7 | Krok 1: przyciski „układ lokalny”, „linie, PUWG 1992”, „PUWG 2000, osie X/Y” → kliknij „Obrys 1” | 916,00 m² (dla PUWG 2000: 916,76 m² – inna skala odwzorowania); dwa ostatnie pokazują się na mapie |
 | 8 | Krok 1: kliknij inną krawędź na rysunku | zmienia się front (niebieska linia) i obszar zabudowy w kroku 3 |

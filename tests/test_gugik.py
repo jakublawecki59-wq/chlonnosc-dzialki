@@ -72,6 +72,8 @@ def test_szukaj_rozbija_zapytanie(monkeypatch):
     assert [w["id"] for w in wywolania[:2]] == ["Tomiczki 53/2", "Tomiczki 52/7"]  # obręb przejęty z pierwszej części
     assert wywolania[-1]["request"] == "GetAggregateArea" and wywolania[-1]["result"] == "geom_wkt"
     assert d["gmina"] == "Stęszew" and "+" in d["numer"]
+    assert [x["numer"] for x in d["skladowe"]] == ["53/2", "52/7"]
+    assert sum(x["pow"] for x in d["skladowe"]) == pytest.approx(powierzchnia(d["punkty"]), rel=0.01)
 
 
 @pytest.mark.parametrize("zapytanie", ["", "   ", "abc", "Tomiczki"])

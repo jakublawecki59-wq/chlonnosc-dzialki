@@ -47,6 +47,9 @@
             <button class="przycisk">Szukaj</button>
           </form>
           <p class="podpowiedz">Wpisz <b>obręb i numer</b> („Tomiczki 53/2”) albo pełny identyfikator działki. Kilka działek po przecinku („Tomiczki 53/2, 52/7”) to działka scalona – muszą ze sobą graniczyć. Możesz też kliknąć działkę na mapie.</p>
+          <div class="alert info" id="tryb-laczenia" hidden role="status">
+            <b>Łączenie działek:</b> wyszukaj albo kliknij na mapie działkę sąsiadującą z <span id="laczenie-z"></span> – zostanie dołączona.
+            <button class="przycisk cichy maly" id="btn-anuluj-laczenie" type="button">Anuluj</button></div>
           <div id="wyniki-szukaj"></div>
           <h2>Granica z pliku DXF</h2>
           <label class="upuszczanie" id="drop-dxf"><input type="file" id="plik-dxf" accept=".dxf" hidden>
@@ -67,6 +70,8 @@
         <div class="siatka-2">
           <div>
             <dl class="parametry" id="parametry-dzialki"></dl>
+            <div id="skladowe"></div>
+            <button class="przycisk cichy" id="btn-dolacz" type="button" title="Inwestor ma kilka sąsiednich działek? Połącz je w jeden teren inwestycji">＋ Dołącz sąsiednią działkę</button>
             <h3>Front działki (krawędź od strony drogi)</h3>
             <p class="podpowiedz">Front decyduje o linii zabudowy i szerokości elewacji. Kliknij krawędź na rysunku albo wybierz z listy.</p>
             <select id="wybor-frontu"></select>

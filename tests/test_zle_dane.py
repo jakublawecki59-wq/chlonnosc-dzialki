@@ -289,12 +289,18 @@ def test_scalenie_niesasiadujacych_dzialek_to_blad(monkeypatch):
     rek = (KATALOG / "tests" / "dane" / "uldk_tomiczki_53_2.txt").read_text(encoding="utf-8")
     wkt_multi = ("0\nMULTIPOLYGON(((0 0,100 0,100 100,0 100,0 0)),((500 500,600 500,600 600,500 600,500 500)))\n")
 
+    rek_52_7 = (KATALOG / "tests" / "dane" / "uldk_tomiczki_52_7.txt").read_text(encoding="utf-8")
+
     def falszywe(url, params, **kw):
-        return wkt_multi if params["request"] == "GetAggregateArea" else rek
+        if params["request"] == "GetAggregateArea":
+            return wkt_multi
+        return rek_52_7 if "52/7" in params["id"] else rek
 
     monkeypatch.setattr(gugik, "_pobierz", falszywe)
     with pytest.raises(gugik.BladUslugi, match="graniczą"):
-        gugik.szukaj_dzialki("Tomiczki 53/2, 64/4")
+        gugik.szukaj_dzialki("Tomiczki 53/2, 52/7")
+    with pytest.raises(gugik.BladUslugi, match="już na liście"):
+        gugik.szukaj_dzialki("Tomiczki 53/2, 53/2")
 
 
 def test_checklista_pomija_niezatwierdzone_i_nieznane_mpzp():

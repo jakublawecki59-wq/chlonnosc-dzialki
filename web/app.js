@@ -14,6 +14,7 @@ let A = null;             // ostatni wynik analizy
 let PDF = null;           // ostatnio odczytany dokument
 let DXF = null;           // ostatnio wczytany DXF
 let timerAnalizy = null;
+let trybLaczenia = false;  // true: następna znaleziona działka zostanie dołączona do bieżącej
 
 function nowyProjekt() {
   return { nazwa: "nowy projekt", dzialka: null, wskazniki: {}, zalozenia: {}, checklista: {}, wz: {}, zamierzenie: {}, otoczenie: {} };
@@ -180,12 +181,19 @@ function rysujDzialke() {
   $("#zrodlo-dzialki").textContent = dz.zrodlo || "";
   const w = A ? A.wynik : {};
   const wiersze = [
-    ["Identyfikator", dz.teryt], ["Obręb", dz.obreb], ["Gmina", dz.gmina], ["Powiat / województwo", [dz.powiat, dz.wojewodztwo].filter(Boolean).join(" / ")],
+    ["Identyfikator", String(dz.teryt || "").split(",").join(", ")], ["Obręb", dz.obreb], ["Gmina", dz.gmina], ["Powiat / województwo", [dz.powiat, dz.wojewodztwo].filter(Boolean).join(" / ")],
     ["Powierzchnia", fmt(w.pow_dzialki, 2, "m²")], ["Obwód", fmt(w.obwod, 2, "m")],
     ["Wymiary (front × głębokość)", w.szerokosc ? `${fmt(w.szerokosc, 1)} × ${fmt(w.glebokosc, 1)} m` : "–"],
     ["Układ współrzędnych", dz.epsg ? "EPSG:" + dz.epsg : "lokalny (bez mapy)"],
   ];
   if (dz.wiele_czesci) wiersze.push(["Uwaga", "działka wieloczęściowa – liczona największa część"]);
+  const skl = dz.skladowe || [];
+  $("#skladowe").innerHTML = skl.length > 1 ? `<h3>Teren inwestycji – ${skl.length} połączone działki</h3>
+    <ul class="lista-skladowych">${skl.map((x) => `<li><span>dz. ${esc(x.numer)} <span class="male">(${fmt(x.pow, 0, "m²")})</span></span>
+      <button class="przycisk cichy maly" data-usun-skladowa="${esc(x.teryt)}" title="Usuń tę działkę z terenu inwestycji">usuń</button></li>`).join("")}</ul>` : "";
+  const btn = $("#btn-dolacz");
+  btn.disabled = !moznaLaczyc(dz);
+  btn.title = btn.disabled ? "Łączyć można działki z ewidencji (ULDK) – nie działkę z DXF ani przykład" : "Inwestor ma kilka sąsiednich działek? Połącz je w jeden teren inwestycji";
   $("#parametry-dzialki").innerHTML = wiersze.filter((r) => r[1]).map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("");
   const sel = $("#wybor-frontu");
   const kr = (A && A.wynik.krawedzie) || [];
@@ -194,14 +202,55 @@ function rysujDzialke() {
   rysujPlan($("#rys-dzialki"), { wybieranieFrontu: true });
 }
 
+// ---------- łączenie działek (jeden teren inwestycji z kilku działek) ----------
+const RE_ID_DZIALKI = /^\d{6}_\d\.\d{4}\.\S+$/;
+function identyfikatory(dz) {
+  return String((dz && dz.teryt) || "").split(",").map((t) => t.trim()).filter(Boolean);
+}
+function moznaLaczyc(dz) {
+  // tylko działki z ewidencji (ULDK) – przykład i DXF nie mają prawdziwych identyfikatorów
+  const ids = identyfikatory(dz);
+  return String((dz && dz.zrodlo) || "").startsWith("ULDK") && ids.length > 0 && ids.every((i) => RE_ID_DZIALKI.test(i));
+}
+function ustawTrybLaczenia(wl) {
+  trybLaczenia = wl && moznaLaczyc(P.dzialka);
+  $("#tryb-laczenia").hidden = !trybLaczenia;
+  $("#btn-dolacz").textContent = trybLaczenia ? "Wskaż działkę do dołączenia…" : "＋ Dołącz sąsiednią działkę";
+  if (trybLaczenia) {
+    $("#laczenie-z").textContent = P.dzialka.numer ? `dz. ${P.dzialka.numer}` : "bieżącą działką";
+    $("#pole-szukaj").focus();
+    $("#info-mapa1").textContent = "Kliknij na mapie działkę sąsiednią, aby ją dołączyć.";
+  } else $("#info-mapa1").textContent = "Kliknij na mapie, aby pobrać działkę w tym miejscu.";
+}
+async function polaczDzialki(ids, opis) {
+  // serwer łączy geometrie przez ULDK GetAggregateArea i sprawdza, czy działki graniczą
+  const r = await api("/api/uldk?q=" + encodeURIComponent(ids.join(",")));
+  await ustawDzialke(r.dzialki[0], opis);
+}
+async function wybranoDzialke(d, skad) {
+  if (!trybLaczenia) return ustawDzialke(d, skad);
+  const obecne = identyfikatory(P.dzialka);
+  const nowe = identyfikatory(d);
+  if (nowe.every((i) => obecne.includes(i))) { toast(`Działka ${d.numer} jest już w terenie inwestycji.`, "blad"); return; }
+  try {
+    await polaczDzialki([...obecne, ...nowe.filter((i) => !obecne.includes(i))], "działki połączone");
+    ustawTrybLaczenia(false);
+  } catch (e) { toast(e.message, "blad"); }  // tryb zostaje – można wskazać inną działkę
+}
+async function usunSkladowa(teryt) {
+  const pozostale = identyfikatory(P.dzialka).filter((i) => i !== teryt);
+  if (!pozostale.length) return;
+  await zajety(null, () => polaczDzialki(pozostale, pozostale.length > 1 ? "działki połączone" : "ULDK"));
+}
+
 function pokazWynikiSzukania(lista) {
   const box = $("#wyniki-szukaj");
-  if (lista.length === 1) { box.innerHTML = ""; ustawDzialke(lista[0], "ULDK"); return; }
+  if (lista.length === 1) { box.innerHTML = ""; return wybranoDzialke(lista[0], "ULDK"); }
   box.innerHTML = '<p class="podpowiedz">Znaleziono kilka działek – wybierz:</p><div class="lista-wynikow"></div>';
   lista.forEach((d) => {
     const b = document.createElement("button");
     b.textContent = `${d.numer} – obręb ${d.obreb || "?"}, gm. ${d.gmina || "?"} (${d.teryt})`;
-    b.onclick = () => { box.innerHTML = ""; ustawDzialke(d, "ULDK"); };
+    b.onclick = () => { box.innerHTML = ""; wybranoDzialke(d, "ULDK"); };
     $(".lista-wynikow", box).appendChild(b);
   });
 }
@@ -267,8 +316,8 @@ function inicjujMapy() {
     zajety(null, async () => {
       try {
         const r = await api(`/api/uldk_xy?lat=${e.latlng.lat}&lon=${e.latlng.lng}`);
-        await ustawDzialke(r.dzialki[0], "ULDK – kliknięcie na mapie");
-        $("#info-mapa1").textContent = "Kliknij na mapie, aby pobrać działkę w tym miejscu.";
+        await wybranoDzialke(r.dzialki[0], "ULDK – kliknięcie na mapie");
+        if (!trybLaczenia) $("#info-mapa1").textContent = "Kliknij na mapie, aby pobrać działkę w tym miejscu.";
       } catch (err) { $("#info-mapa1").textContent = err.message; throw err; }
     });
   });
@@ -626,6 +675,11 @@ async function start() {
     zajety($("#form-szukaj button"), async () => pokazWynikiSzukania((await api("/api/uldk?q=" + encodeURIComponent(q))).dzialki));
   });
   $("#wybor-frontu").addEventListener("change", (e) => ustawFront(+e.target.value));
+  $("#btn-dolacz").addEventListener("click", () => ustawTrybLaczenia(!trybLaczenia));
+  $("#btn-anuluj-laczenie").addEventListener("click", () => ustawTrybLaczenia(false));
+  $("#skladowe").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-usun-skladowa]"); if (b) usunSkladowa(b.dataset.usunSkladowa);
+  });
   strefaUpuszczania($("#drop-dxf"), $("#plik-dxf"), wczytajDxf);
   strefaUpuszczania($("#drop-pdf"), $("#plik-pdf"), (f) => wczytajPdf(f));
   $$("[data-testpdf]").forEach((b) => b.addEventListener("click", () => wczytajPdf(b.dataset.testpdf)));
@@ -669,12 +723,14 @@ async function start() {
 
   $("#btn-demo").addEventListener("click", (e) => zajety(e.currentTarget, async () => {
     if (P.dzialka && !confirm("Zastąpić bieżący projekt przykładem?")) return;
+    ustawTrybLaczenia(false);
     P = await api("/api/demo"); PDF = null; rysujPdf(); zmiana(); await przelicz();
     if (mapa1 && P.dzialka.wgs.length) mapa1.fitBounds(L.polygon(P.dzialka.wgs).getBounds(), { maxZoom: 19 });
     toast("Wczytano projekt przykładowy (dane fikcyjne).", "ok");
   }));
   $("#btn-nowy").addEventListener("click", () => {
     if (P.dzialka && !confirm("Zacząć nowy projekt? Niezapisane zmiany zostaną utracone.")) return;
+    ustawTrybLaczenia(false);
     P = nowyProjekt(); A = null; PDF = null; rysujPdf(); $("#wyniki-szukaj").innerHTML = ""; $("#dxf-wybor").innerHTML = "";
     zmiana(); rysujWszystko(); pokazKrok("dzialka");
   });

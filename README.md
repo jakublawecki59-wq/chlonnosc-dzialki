@@ -53,7 +53,7 @@ Kroki są na liście po lewej (na telefonie – na górze). Kropka przy kroku: z
 
 | Krok | Co robisz | Co dostajesz |
 | --- | --- | --- |
-| **1. Działka** | wpisz obręb i numer (np. `Tomiczki 53/2`) albo identyfikator, kliknij działkę na mapie, albo wczytaj DXF od geodety. Kilka działek po przecinku = działka scalona | granica, powierzchnia, wymiary. **Kliknij krawędź od strony drogi** – to front działki |
+| **1. Działka** | wpisz obręb i numer (np. `Tomiczki 53/2`) albo identyfikator, kliknij działkę na mapie, albo wczytaj DXF od geodety. **Inwestor ma kilka działek?** Kliknij „＋ Dołącz sąsiednią działkę” i wskaż kolejną (wyszukaj albo kliknij na mapie) – program połączy je w jeden teren inwestycji; każdą można potem usunąć z listy | granica, powierzchnia, wymiary. **Kliknij krawędź od strony drogi** – to front działki |
 | **2. Wskaźniki** | wczytaj PDF decyzji WZ lub uchwały MPZP. Przy każdej propozycji: **Przyjmij / popraw wartość / Odrzuć**, albo „Przyjmij wszystkie pewne”. Możesz też wszystko wpisać ręcznie, ze źródłem, albo zaznaczyć „plan nie określa” | wskaźniki z cytatem i numerem strony |
 | **3. Analiza** | sprawdź wyniki, zmień odsunięcie dowolnej krawędzi | kafle z wynikami, **parametr ograniczający**, rysunek z obszarem dopuszczalnej zabudowy, podziałką i strzałką północy, ostrzeżenia (np. za wąski front na wymaganą elewację) |
 | **4. Otoczenie** | mapa z warstwami GUGiK: ortofotomapa, działki, plany miejscowe, uzbrojenie; „Sprawdź MPZP”, „Pobierz wysokości” | czy jest plan miejscowy (orientacyjnie), wysokości narożników i spadek terenu |

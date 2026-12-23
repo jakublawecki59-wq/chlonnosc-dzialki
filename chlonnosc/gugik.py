@@ -156,6 +156,9 @@ def _rekord_na_dzialke(rek: dict) -> dict:
         "punkty": pts,
         "wiele_czesci": len(wielokaty) > 1,
         "pobrano": time.strftime("%Y-%m-%d %H:%M"),
+        # działki składowe (dla działki scalonej – kilka); interfejs pokazuje je na liście
+        "skladowe": [{"teryt": rek.get("teryt", ""), "numer": rek.get("parcel", ""), "pow": powierzchnia(pts)}]
+        if rek.get("teryt") else [],
     }
 
 
@@ -239,6 +242,7 @@ def szukaj_dzialki(zapytanie: str) -> list[dict]:
     obreb_poprz = None
     pierwsza = None
     ids = []
+    skladowe = []
     suma_pow = 0.0
     for c in czesci:
         if not _RE_ID.match(c) and _RE_NR.match(c) and obreb_poprz:
@@ -250,8 +254,11 @@ def szukaj_dzialki(zapytanie: str) -> list[dict]:
         if len(znalezione) > 1:
             raise BladUslugi(f"„{c}” pasuje do kilku działek (obręby o tej samej nazwie). Użyj pełnych identyfikatorów.")
         pierwsza = pierwsza or znalezione[0]
+        if znalezione[0]["teryt"] in ids:
+            raise BladUslugi(f"Działka {znalezione[0]['numer']} jest już na liście łączonych działek.")
         ids.append(znalezione[0]["teryt"])
         suma_pow += powierzchnia(znalezione[0]["punkty"])
+        skladowe += znalezione[0]["skladowe"]
     rek = _uldk({"request": "GetAggregateArea", "id": ",".join(ids), "result": "geom_wkt"}, ["geom_wkt"])[0]
     dz = _rekord_na_dzialke(rek)
     # działki niesąsiadujące: ULDK zwraca MULTIPOLYGON, a liczylibyśmy tylko największą część
@@ -261,7 +268,7 @@ def szukaj_dzialki(zapytanie: str) -> list[dict]:
     for k in ("wojewodztwo", "powiat", "gmina", "obreb"):
         dz[k] = pierwsza.get(k, "")
     dz.update({"teryt": ",".join(ids), "numer": " + ".join(i.split(".", 2)[-1] for i in ids),
-               "zrodlo": "ULDK GUGiK (działki scalone)"})
+               "zrodlo": "ULDK GUGiK (działki połączone)", "skladowe": skladowe})
     return [dz]
 
 

@@ -28,6 +28,7 @@ flowchart LR
 
     subgraph S["Aplikacja: Chłonność działki"]
         UC1(Znajdź działkę po numerze lub identyfikatorze)
+        UC1b(Połącz kilka sąsiednich działek w teren inwestycji)
         UC2(Wskaż działkę na mapie)
         UC3(Wczytaj mapę DXF od geodety)
         UC4(Wczytaj PDF decyzji WZ lub uchwały MPZP)
@@ -41,6 +42,9 @@ flowchart LR
         UC12(Zapisz i otwórz projekt)
     end
 
+    A --> UC1b
+    UC1b -. "extend" .-> UC1
+    UC1b --> G
     A --> UC1 & UC2 & UC3 & UC4 & UC5 & UC6 & UC7 & UC8 & UC9 & UC11 & UC12
     UC4 -. "include" .-> UC5
     UC9 -. "extend" .-> UC10
