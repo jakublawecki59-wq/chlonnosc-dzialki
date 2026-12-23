@@ -84,14 +84,32 @@ def main() -> int:
         print(f"Zapisano {a.csv}")
     if a.projekt and wyniki:
         sciezka = Path(a.projekt)
-        projekt = json.loads(sciezka.read_text(encoding="utf-8")) if sciezka.exists() else {"nazwa": "projekt z PDF", "wskazniki": {}}
+        try:
+            projekt = json.loads(sciezka.read_text(encoding="utf-8")) if sciezka.exists() else {"nazwa": "projekt z PDF", "wskazniki": {}}
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            print(f"{a.projekt} nie jest plikiem projektu (zły JSON) – nic nie zapisano.", file=sys.stderr)
+            return 1
+        if not isinstance(projekt.get("wskazniki", {}), dict):
+            projekt["wskazniki"] = {}
         projekt.setdefault("wskazniki", {})
         w = wyniki[0]
+        if len(wyniki) > 1:
+            print(f"Uwaga: do projektu trafiają tylko wartości z pierwszego pliku ({w['plik']}).")
+        dopisane, pominiete = 0, []
         for p in najlepsze(w["propozycje"]).values():
+            stary = projekt["wskazniki"].get(p["klucz"]) or {}
+            if stary.get("status") in ("zatwierdzony", "wpisany", "brak"):
+                pominiete.append(p["etykieta"])  # nie nadpisujemy decyzji użytkownika
+                continue
+            # status „zaproponowany” – wartość NIE wchodzi do obliczeń, dopóki nie zatwierdzisz jej w aplikacji
             projekt["wskazniki"][p["klucz"]] = {"wartosc": p["wartosc"], "zrodlo": f"{w['plik']}, s. {p['strona']}",
                                                 "status": "zaproponowany", "brak": False}
+            dopisane += 1
         sciezka.write_text(json.dumps(projekt, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"Dopisano wskaźniki do {a.projekt} – otwórz go w aplikacji przyciskiem „Otwórz”.")
+        print(f"Dopisano {dopisane} propozycji do {a.projekt}. Otwórz plik w aplikacji (przycisk „Otwórz”) "
+              "i zatwierdź każdą wartość w kroku 2.")
+        if pominiete:
+            print("Pominięto (już zatwierdzone przez Ciebie): " + ", ".join(pominiete))
     return 0 if wyniki else 1
 
 

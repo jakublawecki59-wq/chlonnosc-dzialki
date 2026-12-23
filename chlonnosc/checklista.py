@@ -43,8 +43,11 @@ def ocen(projekt: dict, wynik: dict, otoczenie: dict | None = None) -> list[dict
 
     uzupelnione = [k for k, w in wsk.items() if (w or {}).get("wartosc") not in (None, "") and not (w or {}).get("brak")]
     bez_zrodla = [WSKAZNIKI.get(k, (k,))[0] for k in uzupelnione if not (wsk[k] or {}).get("zrodlo")]
+    czekajace = [WSKAZNIKI.get(k, (k,))[0] for k in uzupelnione if (wsk[k] or {}).get("status") == "zaproponowany"]
     if not uzupelnione:
         auto["zrodla"] = ("do sprawdzenia", "brak wpisanych wskaźników")
+    elif czekajace:
+        auto["zrodla"] = ("do sprawdzenia", f"{len(czekajace)} propozycji z PDF czeka na zatwierdzenie (nie są liczone)")
     elif bez_zrodla:
         auto["zrodla"] = ("ryzyko", "bez źródła: " + ", ".join(bez_zrodla[:4]) + ("…" if len(bez_zrodla) > 4 else ""))
     else:

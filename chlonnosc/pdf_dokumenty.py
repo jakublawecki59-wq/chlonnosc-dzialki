@@ -58,6 +58,9 @@ def _normalizuj(t: str) -> str:
     t = re.sub(r"-\n(?=[a-ząćęłńóśźż])", "", t)  # dzielenie wyrazów na końcu wiersza
     t = re.sub(r"[ \t]*\n[ \t]*", " ", t)
     t = t.replace("m²", "m2").replace("m 2", "m2")
+    # kropki po skrótach („maks.”, „min.”, „ok.”) przerywałyby okna reguł [^.;]
+    t = re.sub(r"\bm\.\s?in\.", "między innymi", t)
+    t = re.sub(r"\b(maks|max|min|ok|tj|np|pkt|ust|art|nr|ozn|tzw|zw|poz|wys|szer|pow|dz|obr|im|ul)\.(?=\s|\d)", r"\1", t, flags=re.I)
     return re.sub(r"\s{2,}", " ", t)
 
 
@@ -87,7 +90,7 @@ SLOWA_LICZBY = {"jedn": 1, "dw": 2, "trz": 3, "czter": 4, "pię": 5, "pie": 5}
 REGULY_LICZB = [
     # (klucz, etykieta, jednostka, wzorzec, nr grupy z wartością, pewność)
     ("zabudowa_proc", "Maks. powierzchnia zabudowy", "% działki",
-     r"(?:wskaźnik\w*\s+)?(?:wielko\w+\s+)?(?:maksymaln\w+\s+)?powierzchni\w*\s+zabudowy[^%.;]{0,140}?" + LICZBA + r"\s*%", 1, 0.85),
+     r"(?:wskaźnik\w*\s+)?(?:wielko\w+\s+)?(?:maksymaln\w+\s+)?powierzchni\w*\s+(?:nowej\s+)?zabudowy[^%.;]{0,140}?" + LICZBA + r"\s*%", 1, 0.85),
     ("pbc_proc", "Min. powierzchnia biologicznie czynna", "% działki",
      r"powierzchni\w*\s+biologicznie\s+czynn\w*[^%.;]{0,120}?" + LICZBA + r"\s*%", 1, 0.85),
     ("wysokosc_elewacji", "Wysokość górnej krawędzi elewacji frontowej", "m",
@@ -95,11 +98,11 @@ REGULY_LICZB = [
     ("wysokosc_max", "Maks. wysokość zabudowy", "m",
      r"(?:maksymaln\w+\s+)?wysoko\w+\s+(?:zabudowy|budynk\w*|kalenicy|obiekt\w*)[^.;]{0,100}?" + LICZBA + r"\s*m\b", 1, 0.75),
     ("linia_zabudowy_m", "Linia zabudowy – odległość od drogi", "m",
-     r"(?:nieprzekraczaln\w+|obowiązując\w+)\s+lini\w+\s+zabudowy[^.;]{0,160}?" + LICZBA + r"\s*m\b", 1, 0.8),
+     r"(?:(?:nieprzekraczaln\w+|obowiązując\w+)\s+)?lini\w+\s+(?:nowej\s+)?zabudowy[^.;]{0,160}?" + LICZBA + r"\s*m\b", 1, 0.8),
     ("min_pow_dzialki", "Min. powierzchnia nowo wydzielanej działki", "m²",
      r"powierzchni\w*\s+(?:nowo\s+)?wydziel\w+\s+działk\w*[^.;]{0,60}?(\d[\d ]*)\s*m2", 1, 0.7),
     ("parking_na_mieszk", "Miejsca postojowe na 1 mieszkanie", "szt.",
-     LICZBA + r"\s*miejsc\w*\s+postojow\w*\s*(?:na|/)\s*(?:1|jeden|jedno|każd\w+)?\s*(?:mieszkani|lokal|budyn)", 1, 0.7),
+     LICZBA + r"\s*miejsc\w*\s+postojow\w*\s*(?:na|/|dla)\s*(?:1|jeden|jedno|jedn\w+|każd\w+)?\s*(?:mieszkani|lokal|budyn)", 1, 0.7),
 ]
 
 
@@ -125,7 +128,7 @@ def odczytaj(strony: list[str]) -> dict:
     for nr, t in _szukaj_wszystkie(strony):
         # intensywność: przedział lub wartości min/maks
         for m in re.finditer(r"intensywno\w+\s+zabudowy[^.;]{0,80}?(?:od\s+|min\w*\.?\s*)" + LICZBA +
-                             r"\s*(?:do|-|–|÷)\s*(?:max\w*\.?\s*)?" + LICZBA, t, re.I):
+                             r"\s*(?:do|-|–|÷|,|;)\s*(?:maks\w*\.?\s*|max\w*\.?\s*)?" + LICZBA, t, re.I):
             _dodaj(prop, klucz="intensywnosc_min", etykieta="Min. intensywność zabudowy", wartosc=m.group(1).replace(",", "."),
                    jednostka="–", strona=nr, cytat=_cytat(t, m.start(), m.end()), pewnosc=0.85)
             _dodaj(prop, klucz="intensywnosc_max", etykieta="Maks. intensywność zabudowy", wartosc=m.group(2).replace(",", "."),
@@ -152,7 +155,9 @@ def odczytaj(strony: list[str]) -> dict:
                 _dodaj(prop, klucz=klucz, etykieta=etyk, wartosc=war, jednostka=jedn, strona=nr, cytat=cyt, pewnosc=pew, **extra)
 
         # liczba kondygnacji (cyfrą lub słownie)
-        for m in re.finditer(r"(?:do|nie więcej niż|maksymalnie|max\.?)?\s*(\d|jedn\w*|dw\w*|trzy|trzech|czter\w*)\s+kondygnacj\w*(?:\s+nadziemn\w*)?", t, re.I):
+        kondygnacje = list(re.finditer(r"(?:do|nie więcej niż|maksymalnie|max\.?)?\s*\b(\d{1,2}|jedn\w*|dw\w*|trzy|trzech|czter\w*)\s+kondygnacj\w*\b(?!\s+podziemn)(?:\s+nadziemn\w*)?", t, re.I))
+        kondygnacje += list(re.finditer(r"liczb\w+\s+kondygnacji(?:\s+nadziemn\w*)?[^.;\d]{0,40}?(\d{1,2})\b", t, re.I))
+        for m in kondygnacje:
             s = m.group(1).lower()
             if s.isdigit():
                 k = int(s)
@@ -160,7 +165,8 @@ def odczytaj(strony: list[str]) -> dict:
                 k = next((v for pref, v in SLOWA_LICZBY.items() if s.startswith(pref)), None)
             if k:
                 _dodaj(prop, klucz="kondygnacje_max", etykieta="Maks. liczba kondygnacji nadziemnych", wartosc=str(k),
-                       jednostka="szt.", strona=nr, cytat=_cytat(t, m.start(), m.end()), pewnosc=0.7)
+                       jednostka="szt.", strona=nr, cytat=_cytat(t, m.start(), m.end()),
+                       pewnosc=0.8 if m.re.pattern.startswith("liczb") else 0.7)
 
         # dach: kąt nachylenia (przedział) i rodzaj
         for m in re.finditer(r"(?:kąt\w*|nachyleni\w*)[^.;]{0,80}?(\d{1,2})\s*°?\s*(?:do|-|–|÷)\s*(\d{1,2})\s*°", t, re.I):

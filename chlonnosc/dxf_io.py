@@ -2,7 +2,9 @@
 
 Odczyt: encje LWPOLYLINE, POLYLINE/VERTEX, LINE, TEXT/MTEXT (tylko treść do
 podpowiedzi numerów działek). Łuki (bulge) są pomijane – dla map do celów
-projektowych granice działek są łamanymi.
+projektowych granice działek są łamanymi. Granica narysowana osobnymi
+liniami (LINE) lub kilkoma otwartymi poliliniami jest składana w zamknięty
+obrys, jeśli końce odcinków się stykają (tolerancja 1 cm).
 Zapis: DXF R12 (AC1009), czytany przez Archicada, AutoCAD-a, QGIS i BricsCAD.
 """
 from __future__ import annotations
@@ -25,6 +27,14 @@ def _pary(tekst: str):
 def wczytaj_dxf(dane: bytes | str) -> dict:
     """Zwraca {"encje": [...], "warstwy": {nazwa: liczba}, "teksty": [...]}."""
     if isinstance(dane, bytes):
+        if not dane.strip():
+            raise ValueError("Plik DXF jest pusty.")
+        if dane.startswith(b"AC1"):
+            raise ValueError("To jest plik DWG, nie DXF. W programie CAD użyj „Zapisz jako…” → DXF i wczytaj ponownie.")
+        if dane.startswith(b"AutoCAD Binary DXF"):
+            raise ValueError("To binarny DXF – zapisz rysunek jako DXF tekstowy (ASCII) i wczytaj ponownie.")
+        if b"\x00" in dane[:2000]:
+            raise ValueError("To nie jest tekstowy plik DXF.")
         for kod in ("utf-8", "cp1250", "latin-1"):
             try:
                 tekst = dane.decode(kod)
@@ -120,6 +130,8 @@ def wczytaj_dxf(dane: bytes | str) -> dict:
     zamknij()
     if poli is not None and len(poli["punkty"]) >= 2:
         encje.append(poli)
+    if not any(k == 2 and w == "ENTITIES" for k, w in _pary(tekst)):
+        raise ValueError("Plik nie wygląda na DXF (brak sekcji ENTITIES). Wyeksportuj rysunek z CAD jako DXF.")
 
     # polilinia otwarta, której koniec pokrywa się z początkiem, też jest zamknięta
     for e in encje:
@@ -147,13 +159,62 @@ def zgadnij_znaczenie(nazwa: str) -> str:
     return "–"
 
 
+def _blisko(a, b, tol):
+    return abs(a[0] - b[0]) <= tol and abs(a[1] - b[1]) <= tol
+
+
+def zloz_obrysy(lancuchy: list[list], tol: float = 0.01) -> list[list]:
+    """Łączy otwarte łańcuchy punktów (linie, otwarte polilinie) stykające się końcami.
+    Zwraca zamknięte obrysy (bez powtórzonego punktu końcowego)."""
+    otwarte = [[list(p) for p in l] for l in lancuchy if len(l) >= 2][:5000]
+    zamkniete = []
+    zmiana = True
+    while zmiana:
+        zmiana = False
+        for i, a in enumerate(otwarte):
+            if len(a) >= 4 and _blisko(a[0], a[-1], tol):
+                zamkniete.append(a[:-1])
+                otwarte.pop(i)
+                zmiana = True
+                break
+            for j in range(i + 1, len(otwarte)):
+                b = otwarte[j]
+                if _blisko(a[-1], b[0], tol):
+                    nowy = a + b[1:]
+                elif _blisko(a[-1], b[-1], tol):
+                    nowy = a + b[::-1][1:]
+                elif _blisko(a[0], b[-1], tol):
+                    nowy = b + a[1:]
+                elif _blisko(a[0], b[0], tol):
+                    nowy = b[::-1] + a[1:]
+                else:
+                    continue
+                otwarte[i] = nowy
+                otwarte.pop(j)
+                zmiana = True
+                break
+            if zmiana:
+                break
+    return [z for z in zamkniete if len(oczysc(z)) >= 3]
+
+
 def wybierz_dzialki(encje: list[dict], warstwy_granic: list[str]) -> list[dict]:
-    """Zamknięte wieloboki na warstwach granic, od największego."""
-    kand = [e for e in encje if e["warstwa"] in warstwy_granic and e["typ"] == "polilinia"
-            and e["zamknieta"] and len(e["punkty"]) >= 3]
-    for e in kand:
-        e["punkty"] = oczysc(e["punkty"])
-        e["powierzchnia"] = powierzchnia(e["punkty"])
+    """Zamknięte obrysy na warstwach granic (polilinie zamknięte oraz obrysy złożone
+    z linii i otwartych polilinii), od największego."""
+    wybrane = [e for e in encje if e.get("warstwa") in warstwy_granic and len(e.get("punkty") or []) >= 2]
+    kand = []
+    otwarte = {}
+    for e in wybrane:
+        if e.get("typ") == "polilinia" and e.get("zamknieta") and len(e["punkty"]) >= 3:
+            kand.append({"warstwa": e["warstwa"], "punkty": oczysc(e["punkty"]), "z_linii": False})
+        else:
+            otwarte.setdefault(e["warstwa"], []).append(e["punkty"])
+    for warstwa, lancuchy in otwarte.items():
+        for obrys in zloz_obrysy(lancuchy):
+            kand.append({"warstwa": warstwa, "punkty": oczysc(obrys), "z_linii": True})
+    for k in kand:
+        k["powierzchnia"] = powierzchnia(k["punkty"])
+    kand = [k for k in kand if len(k["punkty"]) >= 3 and k["powierzchnia"] > 1e-6]
     return sorted(kand, key=lambda e: -e["powierzchnia"])
 
 
