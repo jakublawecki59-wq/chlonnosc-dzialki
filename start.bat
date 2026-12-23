@@ -11,15 +11,29 @@ cd /d "%~dp0"
 title Chlonnosc dzialki
 echo === Chlonnosc dzialki ===
 
-rem --- 1. wybor Pythona: najpierw py -3.13 ... -3.10, potem "python" z PATH
+rem --- 1. wybor Pythona 3.10-3.13 (nowsze sa pomijane):
+rem      a) launcher "py" (takze po pelnej sciezce), b) typowe foldery instalacji, c) "python" z PATH
 set "PY="
+set "WERSJA_OK=import sys; sys.exit(0 if (3,10) <= sys.version_info[:2] <= (3,13) else 1)"
+set "LAUNCHER="
+for /f "delims=" %%P in ('where py 2^>nul') do if not defined LAUNCHER set "LAUNCHER=%%P"
 for %%V in (3.13 3.12 3.11 3.10) do (
   if not defined PY (
     py -%%V -c "import sys" >nul 2>nul && set "PY=py -%%V"
   )
+  if not defined PY if defined LAUNCHER (
+    "!LAUNCHER!" -%%V -c "import sys" >nul 2>nul && set "PY="!LAUNCHER!" -%%V"
+  )
+)
+for %%N in (313 312 311 310) do (
+  for %%K in ("%LOCALAPPDATA%\Programs\Python\Python%%N" "%ProgramFiles%\Python%%N" "C:\Python%%N") do (
+    if not defined PY if exist "%%~K\python.exe" (
+      "%%~K\python.exe" -c "!WERSJA_OK!" >nul 2>nul && set "PY="%%~K\python.exe""
+    )
+  )
 )
 if not defined PY (
-  python -c "import sys; sys.exit(0 if (3,10) <= sys.version_info[:2] <= (3,13) else 1)" >nul 2>nul && set "PY=python"
+  python -c "!WERSJA_OK!" >nul 2>nul && set "PY=python"
 )
 if not defined PY (
   echo.

@@ -1,72 +1,127 @@
 # Chłonność działki
 
-Narzędzie dla architekta do wstępnej analizy działki. Pobiera granicę z ewidencji GUGiK (albo z pliku DXF), odczytuje wskaźniki z PDF decyzji WZ lub uchwały MPZP, liczy chłonność terenu, prowadzi przez checklistę końcową i przygotowuje **kartę działki (PDF)** oraz **szkic wniosku o warunki zabudowy (DOCX)**.
+**Wstępna analiza działki budowlanej w Polsce – dla architekta, bez programowania.**
 
-Projekt zespołowy na zajęcia **AI non domain-based tools**, Politechnika Poznańska. Kod powstał metodą vibe-codingu, ale **gotowa aplikacja nie używa żadnego modelu językowego** – wartości z dokumentów rozpoznają reguły (wyrażenia regularne), a każdą z nich zatwierdza architekt.
+Program odpowiada na trzy pytania, które padają na początku każdego projektu:
 
-> Wyniki są szacunkiem do weryfikacji przez projektanta, nie interpretacją prawną planu ani poradą prawną.
+1. **Ile można tu zbudować?** – maksymalna powierzchnia zabudowy i całkowita, PUM, liczba mieszkań, miejsca postojowe.
+2. **Co to ogranicza?** – wskaźnik z planu, intensywność, powierzchnia biologicznie czynna (PBC) czy po prostu kształt działki i odsunięcia od granic.
+3. **Co jeszcze trzeba sprawdzić?** – checklista: droga, media, grunty rolne, ochrona konserwatorska, księga wieczysta…
 
-## Uruchomienie (3 kroki)
+Na końcu dostajesz **kartę działki w PDF** (rysunek z obszarem zabudowy, wyniki, wskaźniki ze źródłami, checklista) oraz **szkic wniosku o warunki zabudowy** w Wordzie.
 
-1. Zainstaluj **Python 3.10–3.13** z [python.org](https://www.python.org/downloads/) (Windows: zaznacz „Add python.exe to PATH”).
-2. Pobierz repozytorium (`git clone …` albo *Code → Download ZIP*) i rozpakuj.
-3. Uruchom:
-   - **Windows:** dwuklik `start.bat`
-   - **macOS / Linux:** `./start.sh`
+> Projekt zespołowy na przedmiot **„AI non domain-based tools”**, Politechnika Poznańska.
+> Kod powstał metodą vibe-codingu (z pomocą modelu językowego), ale **gotowy program nie używa żadnego modelu AI**: wartości z dokumentów rozpoznają reguły (wyrażenia regularne), a **każdą wartość zatwierdzasz sam**.
+>
+> Wyniki to szacunek do weryfikacji przez projektanta – nie interpretacja prawna planu ani porada prawna.
 
-Za pierwszym razem skrypt tworzy środowisko `.venv` i instaluje biblioteki (ok. 1 min, potrzebny internet). Potem aplikacja otwiera się w przeglądarce pod adresem `http://localhost:8765`. Zatrzymanie: zamknij okno terminala albo Ctrl+C.
+---
 
-Ręcznie: `pip install -r requirements.txt`, potem `python serwer.py` (opcje: `--port 9000`, `--bez-przegladarki`).
+## Instalacja w 3 krokach
 
-Na start kliknij **Przykład** – wczyta się fikcyjna działka z kompletem danych, bez internetu.
+1. **Zainstaluj Pythona 3.12** ze strony [python.org/downloads](https://www.python.org/downloads/) (działa każda wersja 3.10–3.13).
+   W instalatorze na Windows zaznacz **„Add python.exe to PATH”**.
+2. **Pobierz program**: na GitHubie *Code → Download ZIP* i rozpakuj (albo `git clone`).
+3. **Uruchom**:
+   - **Windows** – kliknij dwa razy `start.bat`,
+   - **macOS / Linux** – w terminalu w folderze programu: `./start.sh`.
 
-## Co potrafi
+Za pierwszym razem skrypt przygotuje środowisko i pobierze biblioteki (1–2 minuty, potrzebny internet). Potem przeglądarka sama otworzy adres **http://localhost:8765**. Zatrzymanie programu: zamknij czarne okno (albo Ctrl+C).
 
-| Krok | Funkcje |
+**Na start kliknij „Przykład”** (prawy górny róg) – wczyta się fikcyjna działka z kompletem danych. Działa bez internetu.
+
+<details>
+<summary>Coś nie działa przy uruchamianiu?</summary>
+
+| Komunikat | Co zrobić |
 | --- | --- |
-| 1. Działka | wyszukiwanie w ULDK (obręb + numer, identyfikator, kilka działek naraz), kliknięcie na mapie, import DXF (LWPOLYLINE/POLYLINE/LINE, rozpoznanie warstw i układu 1992/2000), wybór frontu działki |
-| 2. Wskaźniki | odczyt PDF decyzji WZ / MPZP: propozycje z cytatem, stroną i pewnością → przyjmij / popraw / odrzuć; okno ręcznego wprowadzania z polem „źródło” i „plan nie określa”; założenia projektowe |
-| 3. Analiza | maks. powierzchnia zabudowy i całkowita, min. PBC, bilans terenu, PUM, mieszkania, miejsca postojowe, **obszar dopuszczalnej zabudowy po odsunięciach**, parametr ograniczający, ostrzeżenia (np. za wąski front) |
-| 4. Otoczenie | mapa z warstwami GUGiK (ortofoto, działki KIEG, plany KIMPZP, uzbrojenie KIUT), orientacyjne sprawdzenie MPZP, wysokości narożników z NMT i spadek terenu |
-| 5. Checklista | 17 punktów kontroli, część oceniana automatycznie, reszta z polem uwag |
-| 6. Wniosek WZ | kwalifikacja ścieżki po zmianach od 1.09.2026 (plan ogólny, obszar uzupełnienia zabudowy), szkic wniosku DOCX według wzoru z Dz.U. 2024 poz. 351 |
-| 7. Eksport | karta działki PDF, zestawienie XLSX, rysunek DXF (granica, obszar zabudowy, front), projekt JSON |
+| „Nie znaleziono Pythona w wersji 3.10–3.13” | zainstaluj Pythona 3.12 i zaznacz „Add python.exe to PATH”. Python 3.14+ jest pomijany, bo nie wszystkie biblioteki mają już dla niego gotowe paczki |
+| „Instalacja bibliotek nie powiodła się” | sprawdź internet i uruchom `start.bat` jeszcze raz |
+| przeglądarka się nie otworzyła | wpisz ręcznie adres pokazany w czarnym oknie (zwykle `http://localhost:8765`) |
+| chcesz zacząć instalację od zera | usuń folder `.venv` i uruchom `start.bat` ponownie |
 
-### Skrypt do PDF bez interfejsu
+Ręcznie (dla zaawansowanych): `pip install -r requirements.txt`, potem `python serwer.py` (opcje: `--port 9000`, `--bez-przegladarki`).
+</details>
+
+---
+
+## Jak się z tego korzysta – 7 kroków
+
+Kroki są na liście po lewej (na telefonie – na górze). Kropka przy kroku: zielona = gotowe, pomarańczowa = do sprawdzenia, czerwona = ryzyko.
+
+| Krok | Co robisz | Co dostajesz |
+| --- | --- | --- |
+| **1. Działka** | wpisz obręb i numer (np. `Tomiczki 53/2`) albo identyfikator, kliknij działkę na mapie, albo wczytaj DXF od geodety. Kilka działek po przecinku = działka scalona | granica, powierzchnia, wymiary. **Kliknij krawędź od strony drogi** – to front działki |
+| **2. Wskaźniki** | wczytaj PDF decyzji WZ lub uchwały MPZP. Przy każdej propozycji: **Przyjmij / popraw wartość / Odrzuć**, albo „Przyjmij wszystkie pewne”. Możesz też wszystko wpisać ręcznie, ze źródłem, albo zaznaczyć „plan nie określa” | wskaźniki z cytatem i numerem strony |
+| **3. Analiza** | sprawdź wyniki, zmień odsunięcie dowolnej krawędzi | kafle z wynikami, **parametr ograniczający**, rysunek z obszarem dopuszczalnej zabudowy, podziałką i strzałką północy, ostrzeżenia (np. za wąski front na wymaganą elewację) |
+| **4. Otoczenie** | mapa z warstwami GUGiK: ortofotomapa, działki, plany miejscowe, uzbrojenie; „Sprawdź MPZP”, „Pobierz wysokości” | czy jest plan miejscowy (orientacyjnie), wysokości narożników i spadek terenu |
+| **5. Checklista** | 17 punktów: część ocenia program, resztę ustawiasz sam i dopisujesz uwagi | ocena: OK / do sprawdzenia / ryzyko |
+| **6. Wniosek WZ** | odpowiedz na pytania kwalifikujące (stan prawny od 1.09.2026), uzupełnij opis zamierzenia | czy WZ jest możliwa i na jakiej podstawie + **szkic wniosku DOCX** |
+| **7. Eksport** | jeden klik | **karta działki PDF**, zestawienie **XLSX**, rysunek **DXF** (do ArchiCADa/AutoCADa), projekt **JSON** |
+
+Nic nie ginie: projekt zapisuje się w przeglądarce po każdej zmianie. „Zapisz” pobiera plik projektu, „Otwórz” wczytuje go z powrotem (np. u kolegi z zespołu).
+
+### Co działa bez internetu
+Przykład, obliczenia, rysunek działki, odczyt PDF i DXF, checklista, wniosek WZ i wszystkie eksporty. Internet jest potrzebny tylko do: wyszukiwania działki w ULDK, podkładów mapy, sprawdzenia MPZP i wysokości terenu. Pobrane dane program pamięta (folder `cache/`), więc druga prezentacja tej samej działki działa szybciej.
+
+### Odczyt PDF bez interfejsu (konsola)
 
 ```
 python narzedzia/wczytaj_pdf.py decyzja.pdf
 python narzedzia/wczytaj_pdf.py folder_z_decyzjami/ --csv zestawienie.csv
+python narzedzia/wczytaj_pdf.py decyzja.pdf --json wynik.json
 python narzedzia/wczytaj_pdf.py decyzja.pdf --projekt moj_projekt.json
 ```
 
-Wypisuje dane sprawy (znak, organ, działki, media, dostęp do drogi) i wskaźniki z cytatem i stroną. Opcja `--projekt` dopisuje je do pliku projektu, który otwierasz w aplikacji przyciskiem **Otwórz**.
+`--projekt` dopisuje wartości do pliku projektu jako **propozycje** – po otwarciu w aplikacji zatwierdzasz każdą przyciskiem „Zatwierdź” (dopiero wtedy wchodzi do obliczeń). Wartości już zatwierdzone nie są nadpisywane.
 
-## Struktura
+---
+
+## Skąd są dane
+
+| Dane | Źródło |
+| --- | --- |
+| granica działki, obręb, gmina | [ULDK GUGiK](https://uldk.gugik.gov.pl) – Usługa Lokalizacji Działek Katastralnych |
+| podkład działek i budynków | Krajowa Integracja Ewidencji Gruntów (KIEG), WMS |
+| plany miejscowe | Krajowa Integracja Miejscowych Planów Zagospodarowania Przestrzennego (KIMPZP), WMS + GetFeatureInfo |
+| sieci uzbrojenia | Krajowa Integracja Uzbrojenia Terenu (KIUT), WMS |
+| zdjęcie lotnicze | Ortofotomapa GUGiK, WMS |
+| wysokości terenu | NMT GUGiK (`services.gugik.gov.pl/nmt`) |
+| podkład mapy | © OpenStreetMap |
+| przepisy WZ | u.p.z.p. (t.j. Dz.U. 2026 poz. 538), ustawa z 7.07.2023 (Dz.U. 2023 poz. 1688) zm. Dz.U. 2026 poz. 781, wzór wniosku Dz.U. 2024 poz. 351 – szczegóły w `chlonnosc/wz.py` |
+
+W repozytorium są **wyłącznie dane fikcyjne** (`data/test/`) i publiczne. Dokumenty klientów trzymaj w `data/private/` – ten folder nie trafia do gita.
+
+---
+
+## Dla zespołu i dla ciekawych
 
 ```
+start.bat / start.sh   uruchomienie (wybiera Pythona 3.10–3.13, tworzy .venv)
 serwer.py              lokalny serwer (biblioteka standardowa Pythona) + API
-web/                   interfejs: index.html, styl.css, app.js
+web/                   interfejs: index.html, styl.css, app.js, vendor/leaflet (mapa offline)
 chlonnosc/             logika programu
   uklady.py            przeliczenia WGS84 ↔ PUWG 1992 / 2000 (bez pyproj)
-  geometria.py         powierzchnia, krawędzie, obszar zabudowy, WKT
+  geometria.py         powierzchnia, krawędzie, obszar zabudowy, kontrola granicy
   gugik.py             ULDK, WMS (KIEG, KIMPZP, KIUT, ortofoto), NMT – z pamięcią podręczną
   pdf_dokumenty.py     reguły odczytu decyzji WZ i uchwał MPZP
-  dxf_io.py            odczyt i zapis DXF (bez ezdxf)
+  dxf_io.py            odczyt (polilinie, linie) i zapis DXF
   obliczenia.py        wskaźniki i wyniki analizy
   checklista.py        checklista końcowa
-  wz.py                kwalifikacja WZ i szkic wniosku DOCX
+  wz.py                kwalifikacja WZ i szkic wniosku DOCX (z podstawą prawną)
   eksport.py           karta PDF, XLSX, DXF, JSON
   demo.py              projekt przykładowy (fikcyjny)
-narzedzia/             wczytaj_pdf.py, generuj_dane_testowe.py
-tests/                 testy pytest (python -m pytest -q)
+narzedzia/             wczytaj_pdf.py (konsola), generuj_dane_testowe.py
+tests/                 testy pytest + zapisane prawdziwe odpowiedzi GUGiK (tests/dane)
 data/test/             dane testowe – wyłącznie fikcyjne
-docs/                  UML, rozeznanie, biblioteki, decyzje, instrukcja testów
-.claude/skills/        skill „interfejs-aplikacji” dla Claude Code
+docs/                  UML, rozeznanie, biblioteki, decyzje, instrukcja testów, do poprawy
+.claude/skills/        skill „interfejs-aplikacji” (zasady wyglądu dla Claude Code)
 prompts/               dziennik promptów (metodologia vibe-codingu)
 ```
 
-Dokumentacja: [UML](docs/UML.md) · [rozeznanie](docs/rozeznanie.md) · [biblioteki](docs/biblioteki.md) · [decyzje](docs/DECYZJE.md) · [instrukcja testów](docs/INSTRUKCJA_TESTOW.md) · [do poprawy](docs/DO_POPRAWY.md)
+Testy: `.venv\Scripts\python -m pytest -q` (Windows) albo `.venv/bin/python -m pytest -q`. Testy z internetem: ustaw zmienną `GUGIK_NA_ZYWO=1`.
+
+Dokumentacja: [UML](docs/UML.md) · [rozeznanie](docs/rozeznanie.md) · [biblioteki](docs/biblioteki.md) · [decyzje](docs/DECYZJE.md) · [instrukcja testów](docs/INSTRUKCJA_TESTOW.md) · [do poprawy](docs/DO_POPRAWY.md) · [zasady dla Claude Code](CLAUDE.md)
 
 ## Zespół
 
@@ -76,12 +131,8 @@ Dokumentacja: [UML](docs/UML.md) · [rozeznanie](docs/rozeznanie.md) · [bibliot
 | Kacper | logika i obliczenia |
 | Oscar  | UI/UX, testy, prezentacja |
 
-## Zasady pracy
+Zasady pracy: każde zadanie i błąd jako Issue, praca na gałęziach, scalanie przez Pull Request sprawdzony przez inną osobę; prompty zapisujemy w `prompts/`; **nie wrzucamy map ani dokumentów klientów**.
 
-- każde zadanie i błąd jako Issue, praca na gałęziach, scalanie przez Pull Request sprawdzony przez inną osobę,
-- prompty, z których powstał kod, zapisujemy w `prompts/`,
-- **nie wrzucamy map ani dokumentów klientów** – tylko dane testowe i publiczne (`data/private/` jest ignorowany przez git).
+## Licencje elementów zewnętrznych
 
-## Źródła danych
-
-Usługi Głównego Urzędu Geodezji i Kartografii: ULDK (uldk.gugik.gov.pl), Krajowa Integracja Ewidencji Gruntów, Krajowa Integracja MPZP, Krajowa Integracja Uzbrojenia Terenu, ortofotomapa i NMT (geoportal.gov.pl). Podkład OpenStreetMap. Czcionka DejaVu Sans (licencja w `fonts/`).
+Leaflet 1.9.4 – BSD-2 (`web/vendor/leaflet/LICENSE`), czcionka DejaVu Sans – licencja w `fonts/`, podkład © OpenStreetMap, dane © GUGiK.

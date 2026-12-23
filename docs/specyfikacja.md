@@ -8,7 +8,7 @@ Pełna specyfikacja (analiza rynku, parametry, moduł WZ, checklista, diagramy) 
 - Wskaźniki z MPZP/WZ: propozycje z PDF (reguły, cytat, strona) zatwierdzane przez użytkownika albo wpisywane ręcznie, zawsze ze źródłem.
 - Granica działki z ULDK (numer, identyfikator, kliknięcie na mapie) lub z pliku DXF.
 - Wersja demo: jedna działka, zabudowa jednorodzinna.
-- Przypadek testowy: działka nr 610, Tomiczki (gm. Stęszew) – do pobrania mapy i zapisów planu.
+- Przypadek testowy: obręb Tomiczki (gm. Stęszew). Działki nr 610 ULDK w tym obrębie nie zna (23.12.2026) – do testów na żywo używamy działki 53/2 (i 53/2 + 52/7 jako działki scalonej).
 
 ## Do rozstrzygnięcia (ankieta zespołu)
 
@@ -20,8 +20,8 @@ Pełna specyfikacja (analiza rynku, parametry, moduł WZ, checklista, diagramy) 
 
 | Wynik | Wzór |
 | --- | --- |
-| maks. powierzchnia zabudowy | min(A × %zabudowy, obszar dopuszczalnej zabudowy po odsunięciach) |
-| maks. powierzchnia całkowita | min(A × intensywność maks., pow. zabudowy × liczba kondygnacji) |
+| maks. powierzchnia zabudowy | min(A × %zabudowy, obszar dopuszczalnej zabudowy po odsunięciach, A × (1 − %PBC)) |
+| maks. powierzchnia całkowita | min(A × intensywność maks., pow. zabudowy × liczba kondygnacji) – kondygnacje z planu, z założeń albo ⌊wysokość / 3 m⌋ |
 | min. PBC | A × %PBC |
 | bilans terenu | A − pow. zabudowy − PBC |
 | PUM | pow. całkowita × współczynnik PUM |
@@ -32,4 +32,4 @@ A – powierzchnia działki (ULDK lub DXF). Obszar dopuszczalnej zabudowy: dzia�
 
 ## Moduł WZ
 
-Od 1 września 2026 r. decyzję o WZ co do zasady wydaje się tylko w gminie z planem ogólnym, a dla nowej zabudowy działka musi leżeć w obszarze uzupełnienia zabudowy (art. 61 ust. 1 pkt 1a u.p.z.p., wg OnGeo – do potwierdzenia w ustawie). Moduł najpierw sprawdza te warunki, potem tworzy szkic wniosku na wzorze z Dz.U. 2024 poz. 351.
+Od 1 września 2026 r. decyzję o WZ na nowy wniosek wydaje się tylko w gminie z planem ogólnym (art. 59 ust. 3 ustawy z 7.07.2023 r., Dz.U. 2023 poz. 1688, w brzmieniu Dz.U. 2026 poz. 781), a dla nowej zabudowy działka musi leżeć w obszarze uzupełnienia zabudowy (art. 61 ust. 1 pkt 1a u.p.z.p., t.j. Dz.U. 2026 poz. 538). Sprawdzone w ISAP 23.12.2026. Moduł najpierw sprawdza te warunki, potem tworzy szkic wniosku na wzorze z Dz.U. 2024 poz. 351.
