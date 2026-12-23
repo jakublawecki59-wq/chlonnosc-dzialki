@@ -239,6 +239,7 @@ def szukaj_dzialki(zapytanie: str) -> list[dict]:
     obreb_poprz = None
     pierwsza = None
     ids = []
+    suma_pow = 0.0
     for c in czesci:
         if not _RE_ID.match(c) and _RE_NR.match(c) and obreb_poprz:
             c = f"{obreb_poprz} {c}"  # „Tomiczki 53/2, 52/7” – obręb z poprzedniej części
@@ -250,8 +251,13 @@ def szukaj_dzialki(zapytanie: str) -> list[dict]:
             raise BladUslugi(f"„{c}” pasuje do kilku działek (obręby o tej samej nazwie). Użyj pełnych identyfikatorów.")
         pierwsza = pierwsza or znalezione[0]
         ids.append(znalezione[0]["teryt"])
+        suma_pow += powierzchnia(znalezione[0]["punkty"])
     rek = _uldk({"request": "GetAggregateArea", "id": ",".join(ids), "result": "geom_wkt"}, ["geom_wkt"])[0]
     dz = _rekord_na_dzialke(rek)
+    # działki niesąsiadujące: ULDK zwraca MULTIPOLYGON, a liczylibyśmy tylko największą część
+    if dz["wiele_czesci"] or abs(powierzchnia(dz["punkty"]) - suma_pow) > 0.01 * suma_pow:
+        raise BladUslugi("Nie udało się połączyć działek – ULDK łączy tylko działki, które ze sobą graniczą. "
+                         "Te działki nie tworzą jednego obszaru; analizuj je osobno.")
     for k in ("wojewodztwo", "powiat", "gmina", "obreb"):
         dz[k] = pierwsza.get(k, "")
     dz.update({"teryt": ",".join(ids), "numer": " + ".join(i.split(".", 2)[-1] for i in ids),

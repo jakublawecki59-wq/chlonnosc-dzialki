@@ -10,5 +10,6 @@
    - **Nowe:** linie DXF składane w obrys, walidacja granicy (ósemka), punkt wewnątrz działki do MPZP, kondygnacje z wysokości, PBC jako parametr ograniczający, zatwierdzanie propozycji, Leaflet lokalnie (offline), nowe dane testowe (realistyczna decyzja, skan, DXF 1992/2000).
    - **Błędy znalezione w przeglądarce i poprawione:** przycisk „Zatwierdź” widoczny we wszystkich wierszach (CSS nadpisywał `hidden`), poziome przewijanie na telefonie w kroku 2, angielski komunikat przy złym JSON, liczby z kropką w karcie PDF.
    - **start.bat:** na komputerze domyślny Python to 3.15 – skrypt wybiera 3.13→3.10, także po pełnych ścieżkach; sprawdzony na świeżym `git clone` (instalacja + serwer w ok. 66 s).
-   - Testy: 111 zielonych (+2 z internetem). Diagramy Mermaid: 9/9 renderuje się poprawnie. DXF: audyt ezdxf 0 błędów.
+   - Po przeglądzie drugiego modelu poprawiono: scalanie niesąsiadujących działek (wcześniej po cichu brana była jedna), składanie obrysów z mapy ze wspólnymi krawędziami (polygonize), checklista nie liczy niezatwierdzonych propozycji.
+   - Testy: 118 zielonych (+2 z internetem) na Pythonie 3.10, 3.12 i 3.13. Diagramy Mermaid: 9/9 renderuje się poprawnie. DXF: audyt ezdxf 0 błędów.
 5. **Audyt:** w trakcie sesji plan i podejście skonsultowano z drugim modelem (doradca). Do zrobienia przez zespół: przegląd kodu (Kacper – `obliczenia.py`, `geometria.py`; Oscar – `web/`), testy ręczne wg `docs/INSTRUKCJA_TESTOW.md`, otwarcie DXF w ArchiCADzie.

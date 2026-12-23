@@ -244,3 +244,73 @@ def test_eksport_pdf_ma_rysunek_i_zastrzezenie():
     with pdfplumber.open(io.BytesIO(pdf)) as d:
         tekst = "".join(s.extract_text() or "" for s in d.pages)
     assert "Wyniki są szacunkiem" in tekst and "N" in tekst and "Checklista" in tekst
+
+
+# --- poprawki po przeglądzie -------------------------------------------------------------------
+def _siatka_2x2():
+    """Cztery działki 10 × 10 m narysowane wspólnymi krawędziami (12 odcinków LINE)."""
+    odc = []
+    for x in (0, 10):
+        for y in (0, 10, 20):
+            odc.append([[x, y], [x + 10, y]])
+    for y in (0, 10):
+        for x in (0, 10, 20):
+            odc.append([[x, y], [x, y + 10]])
+    return odc
+
+
+def test_dxf_wspolne_krawedzie_dzialek():
+    ob = dxf_io.zloz_obrysy(_siatka_2x2())
+    assert len(ob) == 4 and all(geometria.powierzchnia(o) == pytest.approx(100) for o in ob)
+
+
+def test_dxf_bez_shapely_proste_obrysy(monkeypatch):
+    monkeypatch.setattr(dxf_io, "MA_SHAPELY", False)
+    odc = [[[10, 0], [10, 10]], [[0, 0], [10, 0]], [[0, 10], [10, 10]], [[0, 10], [0, 0]]]
+    ob = dxf_io.zloz_obrysy(odc)
+    assert len(ob) == 1 and geometria.powierzchnia(ob[0]) == pytest.approx(100)
+
+
+@pytest.mark.parametrize("shapely", [True, False])
+def test_dxf_tysiace_odcinkow_szybko(monkeypatch, shapely):
+    import time
+    monkeypatch.setattr(dxf_io, "MA_SHAPELY", shapely and geometria.MA_SHAPELY)
+    odc = []
+    for k in range(750):  # 750 kwadratów = 3000 odcinków
+        x = k * 20
+        odc += [[[x, 0], [x + 10, 0]], [[x + 10, 0], [x + 10, 10]], [[x + 10, 10], [x, 10]], [[x, 10], [x, 0]]]
+    t = time.perf_counter()
+    ob = dxf_io.zloz_obrysy(odc)
+    assert len(ob) == 750 and time.perf_counter() - t < 2.0
+
+
+def test_scalenie_niesasiadujacych_dzialek_to_blad(monkeypatch):
+    from chlonnosc import gugik
+    rek = (KATALOG / "tests" / "dane" / "uldk_tomiczki_53_2.txt").read_text(encoding="utf-8")
+    wkt_multi = ("0\nMULTIPOLYGON(((0 0,100 0,100 100,0 100,0 0)),((500 500,600 500,600 600,500 600,500 500)))\n")
+
+    def falszywe(url, params, **kw):
+        return wkt_multi if params["request"] == "GetAggregateArea" else rek
+
+    monkeypatch.setattr(gugik, "_pobierz", falszywe)
+    with pytest.raises(gugik.BladUslugi, match="graniczą"):
+        gugik.szukaj_dzialki("Tomiczki 53/2, 64/4")
+
+
+def test_checklista_pomija_niezatwierdzone_i_nieznane_mpzp():
+    from chlonnosc import checklista
+    p = projekt(PROSTOKAT)
+    p["wskazniki"]["min_pow_dzialki"] = {"wartosc": "5000", "zrodlo": "x.pdf, s. 1", "status": "zaproponowany"}
+    p["otoczenie"] = {"mpzp": {"jest_plan": None}}
+    pkt = {x["id"]: x for x in checklista.ocen(p, obliczenia.oblicz(p))}
+    assert pkt["pow_min"]["status"] == "do sprawdzenia" and not pkt["pow_min"]["automatyczny"]
+    assert "nie udało się ustalić" in pkt["mpzp"]["opis"]
+
+
+def test_wz_wniosek_przed_w_gminie_z_planem_ogolnym_pyta_o_ouz():
+    from chlonnosc import wz
+    odp = {"mpzp": False, "wniosek_przed": True, "plan_ogolny": True, "ouz": False, "wyjatek": False}
+    assert wz.kwalifikuj(odp)["wynik"] == "ryzyko"
+    odp = {"mpzp": False, "wniosek_przed": True, "plan_ogolny": False, "sasiedztwo": True, "droga": True,
+           "media": True, "grunty": True}
+    assert wz.kwalifikuj(odp)["wynik"] == "mozliwe"

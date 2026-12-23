@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from .geometria import oczysc, powierzchnia
+from .geometria import MA_SHAPELY, oczysc, powierzchnia
 
 ZNACZENIA = ["–", "granica działki", "budynki istniejące", "linia zabudowy", "drogi", "sieci uzbrojenia", "inne"]
 
@@ -159,43 +159,59 @@ def zgadnij_znaczenie(nazwa: str) -> str:
     return "–"
 
 
-def _blisko(a, b, tol):
-    return abs(a[0] - b[0]) <= tol and abs(a[1] - b[1]) <= tol
+def _klucz_punktu(p, tol):
+    return (round(p[0] / tol), round(p[1] / tol))
 
 
 def zloz_obrysy(lancuchy: list[list], tol: float = 0.01) -> list[list]:
-    """Łączy otwarte łańcuchy punktów (linie, otwarte polilinie) stykające się końcami.
-    Zwraca zamknięte obrysy (bez powtórzonego punktu końcowego)."""
-    otwarte = [[list(p) for p in l] for l in lancuchy if len(l) >= 2][:5000]
-    zamkniete = []
-    zmiana = True
-    while zmiana:
-        zmiana = False
-        for i, a in enumerate(otwarte):
-            if len(a) >= 4 and _blisko(a[0], a[-1], tol):
-                zamkniete.append(a[:-1])
-                otwarte.pop(i)
-                zmiana = True
+    """Składa zamknięte obrysy z otwartych łańcuchów punktów (linie, otwarte polilinie).
+
+    Mapa od geodety rysuje sąsiednie działki wspólnymi krawędziami – w jednym punkcie
+    spotykają się wtedy 3–4 linie. Z shapely: polygonize (każda „komórka” rysunku to
+    osobny obrys). Bez shapely: obchodzenie wierzchołków, w których stykają się dokładnie
+    2 linie (proste obrysy; skrzyżowania wymagają shapely). Oba sposoby są szybkie
+    także dla tysięcy odcinków. Końce odcinków są łączone z tolerancją `tol` [m]."""
+    odcinki = []
+    for l in lancuchy[:50000]:
+        pts = [p for p in l if isinstance(p, (list, tuple)) and len(p) >= 2]
+        for a, b in zip(pts, pts[1:]):
+            ka, kb = _klucz_punktu(a, tol), _klucz_punktu(b, tol)
+            if ka != kb:
+                odcinki.append((ka, kb))
+    if not odcinki:
+        return []
+    if MA_SHAPELY:
+        from shapely.geometry import MultiLineString
+        from shapely.ops import polygonize, unary_union
+        siec = unary_union(MultiLineString([[(a[0] * tol, a[1] * tol), (b[0] * tol, b[1] * tol)] for a, b in odcinki]))
+        return [[list(c) for c in list(w.exterior.coords)[:-1]] for w in polygonize(siec) if w.area > 1e-6]
+    # bez shapely: graf wierzchołków stopnia 2
+    sasiedzi: dict = {}
+    for a, b in set(tuple(sorted(o)) for o in odcinki):
+        sasiedzi.setdefault(a, []).append(b)
+        sasiedzi.setdefault(b, []).append(a)
+    odwiedzone = set()
+    obrysy = []
+    for start, lista in sasiedzi.items():
+        if start in odwiedzone or len(lista) != 2:
+            continue
+        droga, poprz, biez = [start], None, start
+        while True:
+            odwiedzone.add(biez)
+            nast = [s for s in sasiedzi[biez] if s != poprz]
+            if len(sasiedzi[biez]) != 2 or not nast:
+                droga = None
                 break
-            for j in range(i + 1, len(otwarte)):
-                b = otwarte[j]
-                if _blisko(a[-1], b[0], tol):
-                    nowy = a + b[1:]
-                elif _blisko(a[-1], b[-1], tol):
-                    nowy = a + b[::-1][1:]
-                elif _blisko(a[0], b[-1], tol):
-                    nowy = b + a[1:]
-                elif _blisko(a[0], b[0], tol):
-                    nowy = b[::-1] + a[1:]
-                else:
-                    continue
-                otwarte[i] = nowy
-                otwarte.pop(j)
-                zmiana = True
+            poprz, biez = biez, nast[0]
+            if biez == start:
                 break
-            if zmiana:
+            if biez in odwiedzone:
+                droga = None
                 break
-    return [z for z in zamkniete if len(oczysc(z)) >= 3]
+            droga.append(biez)
+        if droga and len(droga) >= 3:
+            obrysy.append([[k[0] * tol, k[1] * tol] for k in droga])
+    return obrysy
 
 
 def wybierz_dzialki(encje: list[dict], warstwy_granic: list[str]) -> list[dict]:

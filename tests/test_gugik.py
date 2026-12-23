@@ -65,7 +65,7 @@ def test_szukaj_rozbija_zapytanie(monkeypatch):
         wywolania.append(params)
         if params["request"] == "GetAggregateArea":
             return plik("uldk_agregacja.txt")
-        return plik("uldk_tomiczki_53_2.txt")
+        return plik("uldk_tomiczki_52_7.txt" if "52/7" in params["id"] else "uldk_tomiczki_53_2.txt")
 
     monkeypatch.setattr(gugik, "_pobierz", falszywe)
     d = gugik.szukaj_dzialki("Tomiczki 53/2, 52/7")[0]

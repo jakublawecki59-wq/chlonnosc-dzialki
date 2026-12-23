@@ -215,8 +215,9 @@ async function wczytajDxf(plik) {
     DXF.nazwa = plik.name;
     DXF.liczniki = DXF.warstwy; DXF.warstwy = Object.keys(DXF.warstwy);
     const granice = DXF.warstwy.filter((w) => DXF.znaczenia[w] === "granica działki");
-    const opcje = DXF.warstwy.map((w) => `<label class="male"><input type="checkbox" value="${esc(w)}" ${granice.includes(w) || !granice.length ? "checked" : ""}> ${esc(w)} <span class="male">(${DXF.liczniki[w]})</span> <span class="znacznik">${esc(DXF.znaczenia[w])}</span></label>`).join("<br>");
-    box.innerHTML = `<p class="podpowiedz">${esc(plik.name)}: ${DXF.encje.length} obiektów, układ: ${DXF.epsg ? "EPSG:" + DXF.epsg : "lokalny (brak mapy)"}${DXF.zamieniono_osie ? " – zamieniono osie X/Y (zapis geodezyjny)" : ""}. Zaznacz warstwy z granicami działek:</p>
+    const opcje = DXF.warstwy.map((w) => `<label class="male"><input type="checkbox" value="${esc(w)}" ${granice.includes(w) ? "checked" : ""}> ${esc(w)} <span class="male">(${DXF.liczniki[w]})</span> <span class="znacznik">${esc(DXF.znaczenia[w])}</span></label>`).join("<br>");
+    const brakGranic = granice.length ? "" : '<p class="alert ostrz">Nie rozpoznano warstwy z granicą działki po nazwie – zaznacz ją ręcznie poniżej.</p>';
+    box.innerHTML = brakGranic + `<p class="podpowiedz">${esc(plik.name)}: ${DXF.encje.length} obiektów, układ: ${DXF.epsg ? "EPSG:" + DXF.epsg : "lokalny (brak mapy)"}${DXF.zamieniono_osie ? " – zamieniono osie X/Y (zapis geodezyjny)" : ""}. Zaznacz warstwy z granicami działek:</p>
       <div>${opcje}</div><div id="dxf-kandydaci"></div>`;
     $$("input[type=checkbox]", box).forEach((c) => c.addEventListener("change", szukajKandydatowDxf));
     await szukajKandydatowDxf();

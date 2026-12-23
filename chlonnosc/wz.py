@@ -74,11 +74,15 @@ def kwalifikuj(odp: dict) -> dict:
         return wynik("brak_danych", "Najpierw ustal, czy obowiązuje MPZP",
                      "Sprawdź Krajową Integrację MPZP (krok „Otoczenie”) albo zapytaj w gminie o wypis z planu.")
     uwagi = []
-    if g("wniosek_przed") is True:
+    if g("wniosek_przed") is True and g("plan_ogolny") is not True:
+        # wniosek sprzed 1.09.2026 w gminie bez planu ogólnego – studium jeszcze obowiązuje
         uwagi.append("Wniosek złożony przed 1.09.2026 r. – wymóg planu ogólnego nie dotyczy (art. 59 ust. 3 obejmuje wnioski "
-                     "od tej daty). Jeśli sprawę wszczęto przed utratą mocy studium, nie stosuje się też wymogu obszaru "
+                     "od tej daty), a w sprawie wszczętej przed utratą mocy studium nie stosuje się wymogu obszaru "
                      "uzupełnienia zabudowy (art. 59 ust. 2).")
     else:
+        if g("wniosek_przed") is True:
+            uwagi.append("Gmina ma już plan ogólny, więc studium straciło moc – wymóg obszaru uzupełnienia zabudowy "
+                         "stosuje się, chyba że sprawę wszczęto, zanim plan ogólny wszedł w życie (art. 59 ust. 2).")
         if g("plan_ogolny") is False:
             return wynik("ryzyko", "WZ nie zostanie wydana",
                          "Od 1 września 2026 r. decyzję WZ wydaje się tylko w gminie, w której wszedł w życie plan ogólny. "

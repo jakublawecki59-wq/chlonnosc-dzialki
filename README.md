@@ -19,7 +19,7 @@ Na końcu dostajesz **kartę działki w PDF** (rysunek z obszarem zabudowy, wyni
 
 ## Instalacja w 3 krokach
 
-1. **Zainstaluj Pythona 3.12** ze strony [python.org/downloads](https://www.python.org/downloads/) (działa każda wersja 3.10–3.13).
+1. **Zainstaluj Pythona 3.12** ze strony [python.org/downloads](https://www.python.org/downloads/) (obsługiwane 3.10–3.13; testy sprawdzono na 3.10, 3.12 i 3.13).
    W instalatorze na Windows zaznacz **„Add python.exe to PATH”**.
 2. **Pobierz program**: na GitHubie *Code → Download ZIP* i rozpakuj (albo `git clone`).
 3. **Uruchom**:
@@ -46,6 +46,8 @@ Ręcznie (dla zaawansowanych): `pip install -r requirements.txt`, potem `python 
 ---
 
 ## Jak się z tego korzysta – 7 kroków
+
+![Krok 3 – analiza chłonności przykładowej działki](docs/zrzuty/05_analiza.png)
 
 Kroki są na liście po lewej (na telefonie – na górze). Kropka przy kroku: zielona = gotowe, pomarańczowa = do sprawdzenia, czerwona = ryzyko.
 
@@ -111,7 +113,7 @@ chlonnosc/             logika programu
   wz.py                kwalifikacja WZ i szkic wniosku DOCX (z podstawą prawną)
   eksport.py           karta PDF, XLSX, DXF, JSON
   demo.py              projekt przykładowy (fikcyjny)
-narzedzia/             wczytaj_pdf.py (konsola), generuj_dane_testowe.py
+narzedzia/             wczytaj_pdf.py (konsola), generuj_dane_testowe.py, test_przegladarki.py (Playwright)
 tests/                 testy pytest + zapisane prawdziwe odpowiedzi GUGiK (tests/dane)
 data/test/             dane testowe – wyłącznie fikcyjne
 docs/                  UML, rozeznanie, biblioteki, decyzje, instrukcja testów, do poprawy
@@ -119,7 +121,7 @@ docs/                  UML, rozeznanie, biblioteki, decyzje, instrukcja testów,
 prompts/               dziennik promptów (metodologia vibe-codingu)
 ```
 
-Testy: `.venv\Scripts\python -m pytest -q` (Windows) albo `.venv/bin/python -m pytest -q`. Testy z internetem: ustaw zmienną `GUGIK_NA_ZYWO=1`.
+Testy: `.venv\Scripts\python -m pytest -q` (Windows) albo `.venv/bin/python -m pytest -q`. Testy z internetem: ustaw zmienną `GUGIK_NA_ZYWO=1`. Test w przeglądarce: `narzedzia/test_przegladarki.py` (opis w [instrukcji testów](docs/INSTRUKCJA_TESTOW.md)). Zrzuty ekranu: `docs/zrzuty/`.
 
 Dokumentacja: [UML](docs/UML.md) · [rozeznanie](docs/rozeznanie.md) · [biblioteki](docs/biblioteki.md) · [decyzje](docs/DECYZJE.md) · [instrukcja testów](docs/INSTRUKCJA_TESTOW.md) · [do poprawy](docs/DO_POPRAWY.md) · [zasady dla Claude Code](CLAUDE.md)
 

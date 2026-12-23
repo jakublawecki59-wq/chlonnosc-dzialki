@@ -6,7 +6,7 @@ a program podpowiada, gdzie to sprawdzić.
 """
 from __future__ import annotations
 
-from .obliczenia import WSKAZNIKI, liczba
+from .obliczenia import WSKAZNIKI, liczba, wartosc
 
 STATUSY = ["do sprawdzenia", "OK", "ryzyko", "nie dotyczy"]
 
@@ -63,18 +63,19 @@ def ocen(projekt: dict, wynik: dict, otoczenie: dict | None = None) -> list[dict
             auto["intensywnosc"] = (("OK", "") if wynik["max_calkowita"] >= wynik["min_calkowita"] else ("ryzyko", "nieosiągalna"))
         else:
             auto["intensywnosc"] = ("nie dotyczy", "plan nie określa minimum") if (wsk.get("intensywnosc_min") or {}).get("brak") else None
-        pmin = (wsk.get("min_pow_dzialki") or {}).get("wartosc")
-        if pmin not in (None, ""):
-            pm = liczba(pmin)
-            if pm is not None:
-                auto["pow_min"] = ("OK", f"{A:.0f} ≥ {pm:.0f} m²") if A >= pm else ("ryzyko", f"działka za mała ({A:.0f} < {pm:.0f} m²)")
-        smin = liczba((wsk.get("szer_elewacji_min") or {}).get("wartosc"))
+        pm = wartosc(projekt, "min_pow_dzialki")  # pomija niezatwierdzone propozycje
+        if pm is not None:
+            auto["pow_min"] = ("OK", f"{A:.0f} ≥ {pm:.0f} m²") if A >= pm else ("ryzyko", f"działka za mała ({A:.0f} < {pm:.0f} m²)")
+        smin = wartosc(projekt, "szer_elewacji_min")
         if wynik.get("szer_obszaru_zabudowy") is not None and smin is not None:
             auto["elewacja"] = ("OK", f"{wynik['szer_obszaru_zabudowy']:.1f} m") if wynik["szer_obszaru_zabudowy"] >= smin else ("ryzyko", f"{wynik['szer_obszaru_zabudowy']:.1f} m < {smin:.1f} m")
 
     mp = otoczenie.get("mpzp")
     if isinstance(mp, dict) and "jest_plan" in mp:
-        auto["mpzp"] = ("OK", "w punkcie jest plan miejscowy (orientacyjnie)") if mp["jest_plan"] else ("do sprawdzenia", "brak planu w KIMPZP – ścieżka WZ")
+        if mp["jest_plan"] is None:
+            auto["mpzp"] = ("do sprawdzenia", "KIMPZP: nie udało się ustalić – sprawdź w gminie")
+        else:
+            auto["mpzp"] = ("OK", "w punkcie jest plan miejscowy (orientacyjnie)") if mp["jest_plan"] else ("do sprawdzenia", "brak planu w KIMPZP – ścieżka WZ")
         if mp["jest_plan"]:
             auto["plan_ogolny"] = ("nie dotyczy", "działka objęta MPZP")
     teren = otoczenie.get("teren")
