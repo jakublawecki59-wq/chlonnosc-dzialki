@@ -150,6 +150,11 @@ dl.parametry dt { color: var(--szary); } dl.parametry dd { margin: 0; font-weigh
 #toast div { background: #1d2327; color: #fff; padding: 10px 14px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .2); font-size: 14px; animation: wejscie .2s; }
 #toast div.blad { background: var(--ryzyko); } #toast div.ok { background: var(--ok); }
 
+/* atrybut hidden ma pierwszeństwo przed display z klas (np. .przycisk) */
+[hidden] { display: none !important; }
+main { min-width: 0; }
+.uklad > * { min-width: 0; }
+
 @media (max-width: 960px) {
   .uklad { grid-template-columns: 1fr; }
   .kroki { position: static; height: auto; display: flex; overflow-x: auto; gap: 4px; padding: 8px; border-right: 0; border-bottom: 1px solid var(--linia); }
@@ -158,5 +163,20 @@ dl.parametry dt { color: var(--szary); } dl.parametry dd { margin: 0; font-weigh
   .siatka-2 { grid-template-columns: 1fr; }
   main { padding: 18px 14px 50px; }
   .propozycja, .punkt { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .gora { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px; position: static; }
+  .akcje-gora { justify-content: flex-start; }
+  .akcje-gora .przycisk { padding: 6px 10px; }
+  .marka span { max-width: 80vw; }
+  /* tabela wskaźników jako karty: parametr nad polami */
+  #tabela-wsk thead { display: none; }
+  #tabela-wsk, #tabela-wsk tbody, #tabela-wsk tr, #tabela-wsk td { display: block; width: 100%; box-sizing: border-box; }
+  #tabela-wsk tr { padding: 10px 0; border-bottom: 1px solid var(--linia); }
+  #tabela-wsk td { border: 0; padding: 3px 0; }
+  #tabela-wsk td:first-child { font-weight: 600; }
+  #tabela-wsk td:nth-child(4)::after { content: " plan nie określa"; font-size: 13px; color: var(--szary); }
+  #tabela-wsk td:nth-child(4) { text-align: left !important; }
+  .siatka-4 { grid-template-columns: 1fr 1fr; }
 }
 @media print { .gora, .kroki { display: none; } .uklad { display: block; } }

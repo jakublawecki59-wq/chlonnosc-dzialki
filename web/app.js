@@ -436,7 +436,8 @@ function rysujPdf() {
 function przyjmij(p) {
   const wsp = STATUS.wskazniki[p.klucz];
   if (!wsp) return;
-  P.wskazniki[p.klucz] = { wartosc: p.wartosc, zrodlo: `${PDF.plik || "dokument"}, s. ${p.strona}`, status: "zatwierdzony", brak: false };
+  const wartosc = wsp.liczba ? String(p.wartosc).replace(".", ",") : p.wartosc;  // polski zapis liczb
+  P.wskazniki[p.klucz] = { wartosc, zrodlo: `${PDF.plik || "dokument"}, s. ${p.strona}`, status: "zatwierdzony", brak: false };
   PDF.propozycje.forEach((q) => { if (q.klucz === p.klucz && q !== p && !q.decyzja) q.decyzja = "odrzucona"; });
   p.decyzja = "zatwierdzona";
   zmiana();
@@ -685,7 +686,9 @@ async function start() {
       if (typeof d !== "object" || d === null || !("wskazniki" in d || "dzialka" in d)) throw new Error("To nie jest plik projektu tej aplikacji.");
       P = { ...nowyProjekt(), ...d }; delete P._program;
       zmiana(); await przelicz(); toast("Otwarto projekt " + f.name, "ok");
-    } catch (err) { toast("Nie udało się otworzyć: " + err.message, "blad"); }
+    } catch (err) {
+      toast("Nie udało się otworzyć pliku projektu: " + (err instanceof SyntaxError ? "plik jest uszkodzony albo to nie jest plik JSON z tej aplikacji." : err.message), "blad");
+    }
   });
 
   inicjujMapy();

@@ -154,7 +154,10 @@ def karta_pdf(projekt: dict, w: dict, punkty: list[dict], kwal: dict | None) -> 
         if v.get("brak"):
             wiersze.append([etyk, "plan nie określa", v.get("zrodlo") or ""])
         elif v.get("wartosc") not in (None, ""):
-            wiersze.append([etyk, f"{v['wartosc']} {jedn}".strip(), v.get("zrodlo") or "– brak źródła –"])
+            war = str(v["wartosc"]).replace(".", ",") if czy_liczba else str(v["wartosc"])  # polski zapis liczb
+            if v.get("status") == "zaproponowany":
+                war += " (niezatwierdzona – nie liczona)"
+            wiersze.append([etyk, f"{war} {jedn}".strip(), v.get("zrodlo") or "– brak źródła –"])
     if len(wiersze) == 1:
         wiersze.append(["–", "nie wpisano wskaźników", ""])
     E.append(tabela(wiersze, [70 * mm, 38 * mm, 74 * mm]))
